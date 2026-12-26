@@ -13,8 +13,11 @@
     "windows": [
       {
         "title": "WakePage",
-        "width": 800,
-        "height": 600
+        "width": 1120,
+        "height": 800,
+        "minWidth": 640,
+        "minHeight": 460,
+        "decorations": false
       }
     ],
     "security": {

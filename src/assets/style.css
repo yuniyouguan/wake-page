@@ -8,7 +8,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-sans: 'Geist Variable', sans-serif;
+    --font-sans: 'Geist Variable', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
     --font-heading: var(--font-sans);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
@@ -51,24 +51,50 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
+    color-scheme: light;
+    --background: #f4f7fb;
+    --foreground: #172033;
+    --header-image: url("/header-light.webp");
+    --nav-track: #ffffff78;
+    --nav-active: #1f2945;
+    --switch-track: #7fa7e53b;
+    --switch-active: #fff;
+    --switch-text: #121a2c;
+    --selection: #dae6ff;
+    --highlight: #244dea;
+    --hover: #1427550d;
+    --online: #10cd68;
+    --offline: #9ca2ae;
+    --card-shadow: 0 0 0 1px #1b345810, 0 2px 4px #172e5306, 0 4px 16px #172e5305;
+    --floating-shadow: 0 .6rem 2rem #1a315529;
+    --panel-radius: .85rem;
+    --gutter: 24px;
+    --card-gap: 16px;
+    --section-gap: 24px;
+    /* 按下即时反馈，轻控件先到位，面积大的面板平稳收尾。 */
+    --motion-press: 80ms;
+    --motion-control: 180ms;
+    --motion-panel: 240ms;
+    --motion-step: 36ms;
+    --motion-color: 140ms;
+    --ease-out-soft: cubic-bezier(.2, .78, .25, 1);
+    --ease-rebound: cubic-bezier(.22, 1.55, .42, 1);
     --card: oklch(1 0 0);
     --card-foreground: oklch(0.145 0 0);
     --popover: oklch(1 0 0);
     --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
+    --primary: #3352f6;
     --primary-foreground: oklch(0.985 0 0);
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
+    --muted: #e7eef9;
+    --muted-foreground: #586277;
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
+    --border: #16294c1c;
     --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    --ring: #4462ff;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -86,24 +112,37 @@
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
+    color-scheme: dark;
+    --background: #0e1420;
+    --foreground: #eff3fb;
+    --header-image: url("/header-dark.webp");
+    --nav-track: #b2c4ea18;
+    --nav-active: #384e73;
+    --switch-track: #0b111a4d;
+    --switch-active: #405fff;
+    --switch-text: #fff;
+    --selection: #1d335c;
+    --highlight: #98b7ff;
+    --hover: #b9ceff19;
+    --online: #20e57d;
+    --card-shadow: 0 0 0 1px #c8ddff1c, 0 3px 12px #0002;
+    --floating-shadow: 0 .65rem 2rem #0006;
+    --card: #1a2332;
     --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
+    --popover: #1c2537;
     --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
+    --primary: #3d5bfa;
+    --primary-foreground: white;
     --secondary: oklch(0.269 0 0);
     --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
+    --muted: #2e3b53;
+    --muted-foreground: #bac6da;
     --accent: oklch(0.269 0 0);
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    --ring: #9eb2ff;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -120,10 +159,168 @@
 }
 
 @layer base {
+  html {
+    /* 保留用户的默认字号和缩放偏好，避免最大化时文字跟着窗口一起放大。 */
+    font-size: 87.5%;
+    -webkit-font-smoothing: antialiased;
+  }
   * {
     @apply border-border outline-ring/50;
   }
   body {
     @apply bg-background font-sans text-foreground;
+    background-image: linear-gradient(transparent 60%, var(--background)), var(--header-image);
+    background-size: 100% 20rem;
+    background-repeat: no-repeat;
+    min-width: 320px;
+    user-select: none;
   }
+  button:enabled, [role="radio"] { cursor: pointer; }
+  button:focus-visible, a:focus-visible, input:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  img { -webkit-user-drag: none; }
+  svg.lucide { width: 1.08rem; height: 1.08rem; stroke-width: 1.75; flex: none; }
+  h1 { font-size: 1.57rem; font-weight: 640; letter-spacing: -.025em; line-height: 1.35; }
+  h2 { font-size: 1.15rem; font-weight: 620; letter-spacing: -.015em; line-height: 1.45; }
+  :is(h1, h2):lang(zh) { letter-spacing: 0; }
+}
+
+/* 用可插值的半径从旧主题快照中逐步露出新页面，边缘保留一个像素的抗锯齿。 */
+@property --theme-radius {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+::view-transition { pointer-events: none; }
+::view-transition-old(root) {
+  animation: none;
+  mask-image: radial-gradient(circle at var(--theme-origin),
+    transparent calc(var(--theme-radius) - 1px), black var(--theme-radius));
+}
+/* 配色只跟随圆弧切换，保留点击、滑动等独立的控件反馈。 */
+:root:active-view-transition { --motion-color: 0ms; }
+
+/* 选中底色独立滑动，控件本身不位移，保证按下和快速反向切换时位置稳定。 */
+.segments { position: relative; isolation: isolate; }
+.segments > :is(a, button) {
+  transition: background-color var(--motion-color), color var(--motion-color);
+}
+.segments > :is(a, button) svg { transition: scale var(--motion-control) var(--ease-rebound); }
+.segments > :is(a, button):active svg { scale: .86; transition-duration: var(--motion-press); }
+
+/* 普通动作只做短按压。覆盖基础按钮默认的纵向位移，避免两种反馈叠加。 */
+:is([data-slot="button"], .text-action, .entry-name, .results button, footer nav button, .app-menu [role="menuitem"]) {
+  translate: none;
+  transition: scale var(--motion-control) var(--ease-rebound),
+    background-color var(--motion-color), color var(--motion-color),
+    border-color var(--motion-color), box-shadow var(--motion-color);
+}
+:is([data-slot="button"], .text-action, footer nav button):enabled:active,
+.app-menu [role="menuitem"]:active {
+  scale: .96;
+  transition-duration: var(--motion-press);
+}
+:is(.entry-name, .results button):active { scale: .985; transition-duration: var(--motion-press); }
+[data-slot="button"][data-size^="icon"]:enabled:active { scale: .9; }
+[data-slot="button"][aria-expanded="true"] { background-color: var(--hover); }
+.text-action[aria-haspopup="menu"] svg { transition: rotate var(--motion-control) var(--ease-out-soft); }
+.text-action[aria-expanded="true"] svg { rotate: 180deg; }
+
+/* 让可变高度的滚动视口沿用容器上限，短内容按需收起。 */
+[data-slot="scroll-area-viewport"] { max-height: inherit; }
+
+/* 标题栏固定，切页时两个滚动视口叠放在同一格，各自按完整高度计算可见行数。 */
+#app {
+  height: 100dvh;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+.page-scroll {
+  grid-area: 2 / 1;
+  min-height: 0;
+  --page-offset: 16px;
+}
+.page-scroll[data-page="home"] { --page-offset: -16px; }
+/* 共用的添加入口和滚动条只显示当前页的一份。 */
+.page-scroll[inert] :is(.add-site, [data-slot="scroll-area-scrollbar"]) { visibility: hidden; }
+/* 各区块同步滑入，无需两页的卡片数量、位置或布局相同。 */
+.page-scroll.switching :is(.page > :not(.page-heading), .page-heading > :not(.add-site)) {
+  transition: transform var(--motion-page) var(--ease-out-soft), opacity var(--motion-control) ease-in-out;
+  @starting-style {
+    transform: translateX(var(--page-offset));
+    opacity: 0;
+  }
+}
+.page-scroll[inert] :is(.page > :not(.page-heading), .page-heading > :not(.add-site)) {
+  transform: translateX(var(--page-offset));
+  opacity: 0;
+}
+/* 页面高度跟随内容，增减运行中的网站时 ScrollArea 能据此更新滑块。 */
+.page {
+  display: flex;
+  flex-direction: column;
+  padding: var(--card-gap) max(var(--gutter), (100% - 92rem) / 2) 0;
+}
+/* 按实际内容宽度排卡片，滚动条浮在外侧留白上。 */
+.site-area { container-type: inline-size; }
+.page-heading, .section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+}
+.site-grid {
+  --site-columns: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--site-columns), minmax(0, 1fr));
+  gap: var(--card-gap);
+}
+/* 为站名、状态和启动操作预留约 240px，再按列数计入卡片间隔。 */
+@container (min-width: 496px) {
+  .site-grid { --site-columns: 2; }
+}
+@container (min-width: 736px) {
+  .site-grid { --site-columns: 3; }
+}
+@container (min-width: 1008px) {
+  .site-grid { --site-columns: 4; }
+}
+.site-list {
+  --site-columns: 1;
+  row-gap: 0;
+  padding-inline: 16px;
+}
+.surface {
+  background: var(--card);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--card-shadow);
+}
+.text-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: .36rem .45rem;
+  border-radius: .5rem;
+  white-space: nowrap;
+  font-size: .93rem;
+  font-weight: 500;
+}
+.text-action:hover, .text-action[aria-expanded="true"] {
+  color: var(--highlight);
+  background-color: var(--hover);
+}
+@media (min-width: 1200px) {
+  :root { --gutter: 32px; }
+}
+@media (min-height: 960px) {
+  :root { --section-gap: 32px; }
+}
+@media (max-width: 900px) {
+  :root { --gutter: 16px; --card-gap: 12px; --section-gap: 20px; }
+}
+@media (max-width: 579px) {
+  h1 { font-size: 1.4rem; }
 }
