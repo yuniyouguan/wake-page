@@ -8,17 +8,24 @@ import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import AppMenu from "@/components/common/AppMenu.vue";
 import SelectionPill from "@/components/common/SelectionPill.vue";
-import AddSiteButton from "@/features/sites/components/AddSiteButton.vue";
+import AddSiteButton from "@/features/site-import/AddSiteButton.vue";
 import SiteEntry from "@/features/sites/components/SiteEntry.vue";
 import { useSiteCapacity } from "@/features/sites/composables/useSiteCapacity";
-import { siteName } from "@/features/sites/format";
+import CategorySelect from "@/features/categories/CategorySelect.vue";
+import LibraryEmpty from "@/features/sites/components/LibraryEmpty.vue";
+import { useTrafficStore } from "@/features/statistics/store";
+import { useSitePanelsStore } from "@/stores/sitePanels";
 import { useSitesStore } from "@/features/sites/store";
-import { categories, type Site } from "@/features/sites/types";
+import type { Site } from "@/features/sites/types";
 
 /** 网站名称的排序规则使用当前语言。 */
 const { t, locale } = useI18n();
 /** 共享网站库。 */
 const sites = useSitesStore();
+/** 网站排行使用真实的今日浏览量。 */
+const traffic = useTrafficStore();
+/** 分类管理在原页面上方打开。 */
+const panels = useSitePanelsStore();
 /** 工作台的统计卡可传入单站点范围和运行状态。 */
 const route = useRoute();
 /** 从工作台进入时按标识精确定位，输入查询后改为模糊匹配。 */
@@ -29,13 +36,14 @@ const scope = computed(() => scopeId.value ? sites.byId.get(scopeId.value) : und
 const keyword = ref("");
 /** 单站点名称跟随重命名或语言切换。 */
 const search = computed({
-  get: () => scope.value ? siteName(scope.value) : keyword.value,
+  get: () => scope.value ? scope.value.name : keyword.value,
   set: (query: string) => { scopeId.value = undefined; keyword.value = query; },
 });
-/** “全部分类”只用于筛选，不能作为网站的实际分类。 */
-const categoryOptions = ["all", ...categories] as const;
-/** 状态、分类与关键词可以同时生效。 */
-const category = ref<typeof categoryOptions[number]>("all");
+/** 分类删除后解除已失效的筛选。 */
+const category = ref("all");
+watch(() => sites.choices, items => {
+  if (!items.some(item => item.id === category.value)) category.value = "all";
+});
 /** 列表中的相对时间按分钟更新。 */
 const now = useNow({ interval: 60000 });
 /** 状态计数与列表直接使用同一组网站，启动失败的站点归入未运行。 */
@@ -45,7 +53,7 @@ const groups = computed(() => {
   const running: Site[] = [];
   const stopped: Site[] = [];
   for (const site of all) {
-    if (site.startedAt) running.push(site);
+    if (site.status === "running") running.push(site);
     else stopped.push(site);
   }
   return { all, running, stopped };
@@ -77,8 +85,8 @@ const results = computed(() => {
   const group = groups.value[filter.value];
   if (order.value === "recent") return group;
   const compare = order.value === "views"
-    ? (a: Site, b: Site) => b.views - a.views
-    : (a: Site, b: Site) => siteName(a).localeCompare(siteName(b), locale.value);
+    ? (a: Site, b: Site) => (traffic.today.get(b.id)?.views ?? 0) - (traffic.today.get(a.id)?.views ?? 0)
+    : (a: Site, b: Site) => a.name.localeCompare(b.name, locale.value);
   return [...group].sort(compare);
 });
 /** 筛选结果对应的总页数。 */
@@ -133,16 +141,9 @@ watch(page, () => heading.value?.scrollIntoView({ block: "start" }), { flush: "p
     </RadioGroupRoot>
 
     <div class="tools">
-      <AppMenu>
-        <template #trigger>
-          <button class="text-action" :class="{ selected: category !== 'all' }" :title="t('sites.category')">
-            {{ t("categories." + category) }} <ChevronDown />
-          </button>
-        </template>
-        <DropdownMenuItem v-for="item in categoryOptions" :key="item" @select="category = item">
-          {{ t("categories." + item) }} <Check v-if="category === item" class="ml-auto" />
-        </DropdownMenuItem>
-      </AppMenu>
+      <CategorySelect
+        v-model="category" :items="sites.choices" filter @manage="panels.utility = 'categories'"
+      />
       <AppMenu>
         <template #trigger>
           <button class="text-action sort" :title="t('sites.sort')" :aria-label="t('sites.sort') + ' · ' + t('sites.' + order)">
@@ -198,10 +199,11 @@ watch(page, () => heading.value?.scrollIntoView({ block: "start" }), { flush: "p
       </nav>
     </footer>
   </div>
+  <LibraryEmpty v-else-if="!sites.items.length" />
   <div v-else class="empty">
     <List aria-hidden="true" />
-    <p>{{ t(sites.items.length ? "sites.empty" : "home.emptySites") }}</p>
-    <button v-if="sites.items.length" class="text-action" @click="resetFilters">{{ t("sites.clear") }}</button>
+    <p>{{ t("sites.empty") }}</p>
+    <button class="text-action" @click="resetFilters">{{ t("sites.clear") }}</button>
   </div>
 </template>
 
@@ -228,7 +230,6 @@ watch(page, () => heading.value?.scrollIntoView({ block: "start" }), { flush: "p
 .library-search input::placeholder { color: var(--muted-foreground); }
 .library-search button { padding: 3px; border-radius: 5px; }
 .library-search button:hover { background: var(--hover); }
-.selected { color: var(--highlight); }
 .sort svg:first-child { display: none; }
 .list-heading {
   min-height: 38px;

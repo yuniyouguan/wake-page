@@ -1,12 +1,13 @@
 //! 本地静态入口的只读检查，桌面端和 MCP 共用相同的识别与错误规则。
 
 use super::model::{
-    ABSOLUTE_REQUIRED, ENTRY, Issue, NEEDS_BUILD, NO_ENTRY, NOT_FOUND, Project, UNREADABLE,
+    ABSOLUTE_REQUIRED, ENTRY, NEEDS_BUILD, NO_ENTRY, NOT_FOUND, Project, Scope, UNREADABLE,
 };
+use crate::error::Issue;
 use dom_query::Document;
 use serde_json::Value;
 use std::{
-    fs::{self, File},
+    fs::File,
     io::{self, Read},
     path::Path,
 };
@@ -43,12 +44,11 @@ fn page_title(file: File) -> Result<String, Issue> {
     Ok(title.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
-/// 检查文件或所在目录。两个入口得到相同的根路径、名称和错误语义。
-pub(super) fn from_path(path: &Path) -> Result<Project, Issue> {
+/// 规范化首次选择，保留访问范围，仅对目录读取项目说明文件。
+pub(super) fn from_path(path: &Path, entry: Option<&str>) -> Result<Project, Issue> {
     if !path.is_absolute() {
         return Err(ABSOLUTE_REQUIRED);
     }
-    // 在读取文件前排除 UNC 和设备路径，避免由一次本机检测触发网络访问。
     #[cfg(windows)]
     {
         use std::path::{Component, Prefix};
@@ -62,24 +62,41 @@ pub(super) fn from_path(path: &Path) -> Result<Project, Issue> {
         io::ErrorKind::NotFound => NOT_FOUND,
         _ => UNREADABLE,
     })?;
-    let root = if selected.is_dir() {
-        selected
-    } else if selected.file_name().is_some_and(|name| name == ENTRY) {
-        selected.parent().ok_or(NO_ENTRY)?.to_owned()
+    let (root, scope, manifest, explicit) = if selected.is_dir() {
+        let config = super::manifest::read(&selected)?;
+        (selected, Scope::Directory, config, entry.map(String::from))
     } else {
-        return Err(NO_ENTRY);
+        let name = selected
+            .file_name()
+            .and_then(|s| s.to_str())
+            .ok_or(NO_ENTRY)?;
+        if entry.is_some_and(|value| value != name) {
+            return Err(NO_ENTRY);
+        }
+        (
+            selected.parent().ok_or(NO_ENTRY)?.to_owned(),
+            Scope::File,
+            Default::default(),
+            Some(name.to_owned()),
+        )
     };
     if uses_vite(&root) {
         return Err(NEEDS_BUILD);
     }
-    let entry = root.join(ENTRY);
-    let info = fs::symlink_metadata(&entry).map_err(|error| match error.kind() {
-        io::ErrorKind::NotFound => NO_ENTRY,
-        _ => UNREADABLE,
-    })?;
-    if !info.is_file() {
+    let requested = explicit.or(manifest.entry).unwrap_or_else(|| ENTRY.into());
+    let entry = super::resource(&root, &requested).ok_or(NO_ENTRY)?;
+    if !entry
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("html"))
+    {
         return Err(NO_ENTRY);
     }
+    let relative = entry
+        .strip_prefix(&root)
+        .ok()
+        .and_then(Path::to_str)
+        .ok_or(NO_ENTRY)?
+        .to_owned();
     let mut name = page_title(File::open(entry).map_err(|_| UNREADABLE)?)?;
     if name.is_empty() {
         name = root
@@ -88,12 +105,28 @@ pub(super) fn from_path(path: &Path) -> Result<Project, Issue> {
             .to_string_lossy()
             .into_owned();
     }
-    Ok(Project { root, name })
+    Ok(Project {
+        root,
+        scope,
+        driver: "static",
+        entry: relative.replace('\\', "/"),
+        name: manifest
+            .name
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or(name),
+        category: manifest.category,
+        open_mode: manifest.open_mode,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    /// 使用默认入口验证显式选择的本地路径。
+    fn from_path(path: &Path) -> Result<Project, Issue> {
+        super::from_path(path, None)
+    }
 
     /// 验证路径等价性、中文与 HTML 实体，并确保检测不会在项目中创建文件。
     #[test]
@@ -108,14 +141,18 @@ mod tests {
         )
         .unwrap();
         let project = from_path(&index).unwrap();
-        assert_eq!(project, from_path(&root).unwrap());
+        let directory = from_path(&root).unwrap();
+        assert_eq!(project.root, directory.root);
+        assert_eq!(project.name, directory.name);
+        assert_eq!(project.scope, Scope::File);
+        assert_eq!(directory.scope, Scope::Directory);
         assert_eq!(project.name, "收入 & 支出");
         assert_eq!(fs::read_dir(root).unwrap().count(), 1);
     }
 
-    /// 不用相邻文件、其他 HTML 或同名文件夹冒充首页。
+    /// 明确指定的其他 HTML 可单独添加，不能自动替代缺失的默认首页。
     #[test]
-    fn only_accepts_the_selected_index_file() {
+    fn single_html_does_not_grant_directory_access() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let other = root.join("about.html");
@@ -124,7 +161,11 @@ mod tests {
         assert_eq!(from_path(root), Err(NO_ENTRY));
         fs::create_dir(root.join(ENTRY)).unwrap();
         assert_eq!(from_path(root), Err(NO_ENTRY));
-        assert_eq!(from_path(&other), Err(NO_ENTRY));
+        assert_eq!(from_path(&other).unwrap().scope, Scope::File);
+        assert_eq!(
+            super::from_path(root, Some("../outside.html")),
+            Err(NO_ENTRY)
+        );
         assert_eq!(from_path(Path::new(".")), Err(ABSOLUTE_REQUIRED));
     }
 

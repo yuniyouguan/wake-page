@@ -1,113 +1,117 @@
-/** @file 两个页面共用的网站数据和操作。弹窗、抽屉与焦点由界面层管理。 */
+import { invoke } from "@tauri-apps/api/core";
+import { useAsyncState } from "@vueuse/core";
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
-import { siteAddress, siteName } from "@/features/sites/format";
-import type { SiteSettingsDraft } from "@/features/sites/types";
-import { createPreviewLibrary, createPreviewSite, startPreview, stopPreview } from "@/mocks/sites";
+import { computed, shallowRef } from "vue";
+import { uncategorized } from "@/features/categories/model";
+import { siteAddress } from "@/features/sites/format";
+import type { Imported, ImportSite, SiteSettingsDraft, Snapshot } from "@/features/sites/types";
+import { explain } from "@/lib/issues";
+import { useNoticeStore } from "@/stores/notice";
 
-/** 以网站 ID 关联收藏与当前记录，刷新网站对象时保留独立的收藏顺序。 */
+/** 网站和分类的只读快照。桌面、托盘及 AI 变更后统一从原生端同步。 */
 export const useSitesStore = defineStore("sites", () => {
-  const initial = createPreviewLibrary();
-  /** 当前网站快照，最近使用的排在前面。 */
-  const items = ref(initial.sites);
-  /** 每份配置、运行状态和统计数据都从同一条记录读取。 */
+  /** VueUse 仅采纳最后一次请求的快照，刷新和读取失败期间保留当前网站。 */
+  const { state: snapshot, error, executeImmediate: reload } = useAsyncState(
+    () => invoke<Snapshot>("library_snapshot"), null, { immediate: false, resetOnExecute: false },
+  );
+  /** 首次读取完成后展示网站或重试入口。 */
+  const ready = computed(() => snapshot.value !== null || !!error.value);
+  /** 保留错误码，切换语言时重新翻译。 */
+  const problem = computed(() => error.value ? explain(error.value) : "");
+  /** 通知收藏操作的失败。 */
+  const notice = useNoticeStore();
+  /** 入口排序来自原生查询。 */
+  const items = computed(() => snapshot.value?.sites ?? []);
+  /** 修改与预览只持有 ID，重新读取时指向同一网站的新记录。 */
   const byId = computed(() => new Map(items.value.map(site => [site.id, site])));
-  /** 两个页面共用的运行中列表。 */
-  const running = computed(() => items.value.filter(site => site.startedAt));
-  /** 收藏顺序不随启动网站而变化。 */
-  const favoriteIds = ref(initial.favoriteIds);
-  /** 只展示当前网站库仍然包含的收藏。 */
+  /** 按用户顺序显示的分类。 */
+  const categories = computed(() => snapshot.value?.categories ?? []);
+  /** 表单可选择未分类，分类管理只编辑实际记录。 */
+  const choices = computed(() => [...categories.value, uncategorized]);
+  /** 只统计实际就绪的服务。 */
+  const running = computed(() => items.value.filter(site => site.status === "running"));
+  /** 仅曾经成功交给浏览器打开的网站属于最近使用。 */
+  const recent = computed(() => items.value.filter(site => site.lastUsed !== null));
+  /** 拖动后立即反映顺序，成功读回或失败回滚后清除。 */
+  const pendingFavorites = shallowRef<string[]>();
+  /** 高频调序时串行写入，避免旧顺序后到。 */
+  let savingFavorites = Promise.resolve();
+  /** 以已保存的顺序为基准，允许 0 表示首项。 */
+  const favoriteIds = computed(() => pendingFavorites.value ?? items.value
+    .filter(site => site.favoriteOrder !== null)
+    .sort((a, b) => a.favoriteOrder! - b.favoriteOrder!)
+    .map(site => site.id));
+  /** 网站删除后不再显示在收藏区。 */
   const favorites = computed(() => favoriteIds.value.flatMap(id => byId.value.get(id) ?? []));
-  /** 删除后添加仍使用不同的预览标识。 */
-  let nextId = 1;
 
-  /** 标题栏和网站库按名称或本机地址搜索，每次查询只处理一次关键词。 */
+  /** 按显示名或保留的本机地址搜索。 */
   function search(keyword: string) {
     const query = keyword.trim().toLowerCase();
     if (!query) return items.value;
     return items.value.filter(site =>
-      siteName(site).toLowerCase().includes(query) || siteAddress(site).includes(query),
+      site.name.toLowerCase().includes(query) || siteAddress(site).includes(query),
     );
   }
 
-  /** 卡片、菜单和详情共用同一收藏判断。 */
+  /** 分类移除后自动回到未分类。 */
+  function category(id: string) {
+    return categories.value.find(item => item.id === id) ?? uncategorized;
+  }
+
+  /** 菜单、收藏按钮与详情页共享同一判断。 */
   function isFavorite(id: string) {
     return favoriteIds.value.includes(id);
   }
 
-  /** 加入收藏时排在最前方，取消时只移除对应 ID。 */
-  function toggleFavorite(id: string) {
-    const index = favoriteIds.value.indexOf(id);
-    if (index < 0) favoriteIds.value.unshift(id);
-    else favoriteIds.value.splice(index, 1);
+  /** 后续操作基于当前可见顺序计算，只在最后一次写入后回读数据库。 */
+  function setFavorites(ids: string[]) {
+    pendingFavorites.value = ids;
+    savingFavorites = savingFavorites.then(async () => {
+      await invoke("save_favorites", { ids }).catch(notice.report);
+      if (pendingFavorites.value !== ids) return;
+      await reload();
+      if (pendingFavorites.value === ids) pendingFavorites.value = undefined;
+    });
+    return savingFavorites;
   }
 
-  /** 拖动和键盘调序使用同一组可见索引，移动后保留网站数据。 */
+  /** 新收藏排在首位，取消收藏保留其余顺序。 */
+  function toggleFavorite(id: string) {
+    return setFavorites(isFavorite(id)
+      ? favoriteIds.value.filter(item => item !== id)
+      : [id, ...favoriteIds.value]);
+  }
+
+  /** 指针拖放和键盘移动使用相同的可见索引。 */
   function moveFavorite(from: number, to: number) {
-    if (from === to || to < 0 || to >= favorites.value.length) return;
+    if (from === to || !favorites.value[from] || !favorites.value[to]) return;
     const ids = favorites.value.map(site => site.id);
     const [id] = ids.splice(from, 1);
     ids.splice(to, 0, id);
-    favoriteIds.value = ids;
+    return setFavorites(ids);
   }
 
-  /** 仅添加到本次会话，不写入项目目录。 */
-  function add(name: string, folder: string) {
-    items.value.unshift(createPreviewSite(nextId++, name, folder));
+  /** 登记后返回实际保存的名称，重复导入不修改原记录。 */
+  async function add(input: ImportSite) {
+    const saved = await invoke<Imported>("import_site", { input });
+    await reload();
+    return saved;
   }
 
-  /** 保存编辑草稿，端口变化时清除上次冲突，未改名的示例继续跟随界面语言。 */
-  function updateSettings(id: string, draft: SiteSettingsDraft) {
-    const site = byId.value.get(id);
-    if (!site) return;
-    const name = draft.name.trim();
-    if (draft.port !== site.port) site.failedPort = undefined;
-    Object.assign(site, draft, {
-      name: name === siteName(site) ? site.name : name,
-      folder: draft.folder.trim(),
-      command: draft.type === "HTML" ? "" : draft.command.trim(),
-    });
+  /** 仅提交可编辑字段。 */
+  async function updateSettings(input: SiteSettingsDraft) {
+    await invoke("update_site", { input });
+    await reload();
   }
 
-  /** 仅改变预览内的共享状态，不开启实际网络访问。 */
-  function setSharing(id: string, shared: boolean) {
-    const site = byId.value.get(id);
-    if (site) site.shared = shared;
-  }
-
-  /** 已运行时沿用原计时，启动失败时不移到最近使用的首位。 */
-  function start(id: string) {
-    const site = byId.value.get(id);
-    if (!site) return;
-    const now = Date.now();
-    if (!site.startedAt) {
-      startPreview(site, running.value, now);
-      if (site.failedPort !== undefined) return;
-    }
-    site.lastUsed = now;
-    items.value = [site, ...items.value.filter(item => item.id !== id)];
-  }
-
-  /** 停止当前运行，保留日志和最近使用时间。 */
-  function stop(id: string) {
-    const site = byId.value.get(id);
-    if (site) stopPreview(site);
-  }
-
-  /** 重启沿用停止与启动的规则。 */
-  function restart(id: string) {
-    stop(id);
-    start(id);
-  }
-
-  /** 同步移除网站及其收藏，保留原项目文件。 */
-  function remove(id: string) {
-    items.value = items.value.filter(item => item.id !== id);
-    favoriteIds.value = favoriteIds.value.filter(item => item !== id);
+  /** 仅在后端确认移除后更新列表。 */
+  async function remove(id: string) {
+    await invoke("remove_site", { id });
+    await reload();
   }
 
   return {
-    items, byId, running, favoriteIds, favorites, search, isFavorite, toggleFavorite, moveFavorite,
-    add, updateSettings, setSharing, start, stop, restart, remove,
+    ready, problem, reload, items, byId, categories, category, choices, running, recent,
+    favorites, search, isFavorite, toggleFavorite, moveFavorite, add, updateSettings, remove,
   };
 });

@@ -2,7 +2,10 @@
 
 #[cfg(test)]
 mod check;
+mod requests;
 mod tools;
+
+use crate::app::Backend;
 
 use rmcp::transport::streamable_http_server::{
     StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
@@ -23,8 +26,12 @@ pub fn endpoint() -> String {
 }
 
 /// 应用启动与安装 Skill 时复用同一监听器，避免并发绑定同一端口。
-#[derive(Default)]
-pub struct McpState(Mutex<Option<Server>>);
+pub struct McpState {
+    /// 控制重试与关停的唯一监听器。
+    server: Mutex<Option<Server>>,
+    /// 桌面端复用的网站库。
+    backend: Backend,
+}
 
 /// 运行期只持有本应用创建的服务。
 struct Server {
@@ -36,7 +43,7 @@ struct Server {
 
 impl Server {
     /// 限定回环地址与 Host，拒绝携带浏览器 Origin 的请求。
-    fn start(listener: TcpListener) -> io::Result<Self> {
+    fn start(listener: TcpListener, backend: Backend) -> io::Result<Self> {
         let shutdown = CancellationToken::new();
         let config = StreamableHttpServerConfig::default()
             .with_allowed_hosts([listener.local_addr()?.to_string()])
@@ -44,8 +51,11 @@ impl Server {
             .with_legacy_session_mode(false)
             .with_json_response(true)
             .with_cancellation_token(shutdown.clone());
-        let service: StreamableHttpService<_, LocalSessionManager> =
-            StreamableHttpService::new(|| Ok(tools::WakePage), Default::default(), config);
+        let service: StreamableHttpService<_, LocalSessionManager> = StreamableHttpService::new(
+            move || Ok(tools::WakePage(backend.clone())),
+            Default::default(),
+            config,
+        );
         let router = axum::Router::new().route_service(ROUTE, service);
         let stop = shutdown.clone().cancelled_owned();
         let task = tokio::spawn(async move {
@@ -61,9 +71,30 @@ impl Server {
 }
 
 impl McpState {
+    /// 监听器重启不会重新加载网站库。
+    pub fn new(backend: Backend) -> Self {
+        Self {
+            server: Mutex::default(),
+            backend,
+        }
+    }
+
+    /// 退出前释放 HTTP 监听器，避免活动客户端无限拖延关停。
+    pub async fn shutdown(&self) {
+        if let Some(mut server) = self.server.lock().await.take() {
+            drop(server._shutdown);
+            if tokio::time::timeout(std::time::Duration::from_secs(2), &mut server.task)
+                .await
+                .is_err()
+            {
+                server.task.abort();
+            }
+        }
+    }
+
     /// 已运行时直接复用。只尝试固定回环地址，不接管占用端口的其他进程。
     pub async fn ensure_running(&self) -> Result<(), &'static str> {
-        let mut slot = self.0.lock().await;
+        let mut slot = self.server.lock().await;
         if slot
             .as_ref()
             .is_some_and(|server| !server.task.is_finished())
@@ -76,7 +107,7 @@ impl McpState {
                 io::ErrorKind::AddrInUse => "PORT_IN_USE",
                 _ => "LISTEN_FAILED",
             })?;
-        *slot = Some(Server::start(listener).map_err(|_| "LISTEN_FAILED")?);
+        *slot = Some(Server::start(listener, self.backend.clone()).map_err(|_| "LISTEN_FAILED")?);
         Ok(())
     }
 }

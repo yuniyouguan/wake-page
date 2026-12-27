@@ -1,0 +1,154 @@
+//! 桌面端和 MCP 使用同一份输入规则，不把数据库实体暴露给调用方。
+
+use crate::db::entity::{category, service, site};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+/// 选择时的原始路径用于保留授权，不能以识别后的目录代替单文件。
+#[derive(Debug, Clone, Default, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Import {
+    /// HTML 文件或项目目录的本机绝对路径。
+    pub path: PathBuf,
+    /// 项目相对入口，默认 index.html。
+    pub entry: Option<String>,
+    /// 用户指定的名称。
+    pub name: Option<String>,
+    /// 分类 ID，other 表示未分类。
+    pub category: Option<String>,
+    /// 可选的首选端口，冲突时不覆盖原登记。
+    pub port: Option<u16>,
+    /// 当前只支持 browser。
+    pub open_mode: Option<String>,
+}
+
+/// 编辑时只提交用户能修改的字段，保留历史和收藏顺序。
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Update {
+    /// 网站 ID。
+    pub id: String,
+    /// 用户填写的名称。
+    pub name: String,
+    /// 分类 ID 或 other。
+    pub category: String,
+    /// 仅在用户明确更改端口时传入。
+    pub port: Option<u16>,
+    /// 重新定位时传入新的原始路径。
+    pub path: Option<PathBuf>,
+}
+
+/// 单次导入结果可用于区分复用已有记录和新建记录。
+#[derive(Debug, Serialize)]
+pub struct ImportResult {
+    /// 实际保存的站点信息。
+    pub site: Site,
+    /// 仅在本次新建时为真。
+    pub created: bool,
+}
+
+/// 供主界面展示的网站配置摘要，不包含高频日志和句柄。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Site {
+    /// 以 ID 保持与运行时和历史的关联。
+    pub id: String,
+    /// 用户可重命名的网站名称。
+    pub name: String,
+    /// 项目规范目录。
+    pub folder: String,
+    /// 规范化后的相对入口。
+    pub entry: String,
+    /// 访问范围，单文件或目录。
+    pub scope: String,
+    /// 未归类的记录使用 other。
+    pub category: String,
+    /// 主服务运行驱动。
+    pub driver: String,
+    /// 主服务端口。
+    pub port: u16,
+    /// 当前仅支持默认浏览器。
+    pub open_mode: String,
+    /// 收藏在快速启动中的位置。
+    pub favorite_order: Option<i32>,
+    /// 上次实际打开的时间。
+    pub last_used: Option<i64>,
+    /// 用于稳定排序的登记时间。
+    pub created_at: i64,
+}
+
+impl Site {
+    /// 业务层组合网站和主服务，避免每个界面独立拼装。
+    pub(super) fn from_models(row: site::Model, main: service::Model) -> Self {
+        Self {
+            id: row.id,
+            name: row.name,
+            folder: row.root_path,
+            entry: row.entry,
+            scope: main.serve_scope,
+            category: row.category_id.unwrap_or_else(|| "other".into()),
+            driver: main.driver,
+            port: main.port as u16,
+            open_mode: row.open_mode,
+            favorite_order: row.favorite_order,
+            last_used: row.last_opened_at,
+            created_at: row.created_at,
+        }
+    }
+
+    /// 由运行时和显示层共用固定本机地址，保留嵌套入口的相对资源基准。
+    pub fn url(&self) -> String {
+        let mut url = format!("http://localhost:{}/", self.port);
+        if self.entry.contains('/') {
+            let mut nested = url::Url::parse(&url).expect("本地 HTTP 地址");
+            // 入口是磁盘文件名。逐段编码可区分文件名中的 %20 和实际空格。
+            nested
+                .path_segments_mut()
+                .expect("HTTP 路径")
+                .extend(self.entry.split('/'));
+            url = nested.to_string();
+        }
+        url
+    }
+}
+
+/// 分类选择器和排序界面共用的数据。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Category {
+    /// 内置分类可直接使用 tools、life、design。
+    pub id: String,
+    /// 默认翻译键。
+    pub builtin_key: Option<String>,
+    /// 自定义名称原样显示。
+    pub name: Option<String>,
+    /// 颜色标识。
+    pub color: String,
+    /// 图标标识。
+    pub icon: String,
+}
+
+impl From<category::Model> for Category {
+    fn from(row: category::Model) -> Self {
+        Self {
+            id: row.id,
+            builtin_key: row.builtin_key,
+            name: row.name,
+            icon: row.icon,
+            color: row.color,
+        }
+    }
+}
+
+/// 编辑分类时使用的少量外观配置。
+#[derive(Deserialize)]
+pub struct CategoryDraft {
+    /// 新建时留空。
+    pub id: Option<String>,
+    /// 用户指定的分类名称。
+    pub name: String,
+    /// 主题预设图标标识。
+    pub icon: String,
+    /// 主题预设颜色标识。
+    pub color: String,
+}

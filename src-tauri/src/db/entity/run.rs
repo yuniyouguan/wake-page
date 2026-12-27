@@ -1,0 +1,30 @@
+//! 一次从启动尝试到退出的记录。
+
+use sea_orm::entity::prelude::*;
+
+/// 一次从启动尝试到退出的记录。
+#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+#[sea_orm(table_name = "site_runs")]
+pub struct Model {
+    /// 本次运行 ID。
+    #[sea_orm(primary_key, auto_increment = false)]
+    pub id: String,
+    /// 所属网站。
+    pub site_id: String,
+    /// 开始准备的时间。
+    pub started_at: i64,
+    /// 服务实际就绪的时间。
+    pub ready_at: Option<i64>,
+    /// 退出时间。
+    pub ended_at: Option<i64>,
+    /// 结束原因或启动错误码。
+    pub reason: Option<String>,
+    /// 当时绑定的目标端口。
+    pub port: i32,
+}
+
+/// 关联约束由迁移维护，详情按需查询。
+#[derive(Clone, Copy, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+
+impl ActiveModelBehavior for ActiveModel {}

@@ -18,29 +18,42 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 dom_query = "0.30"
 dunce = "1"
+log = "0.4"
+percent-encoding = "2"
+reqwest = { version = "0.13", default-features = false }
 rmcp = { version = "3", default-features = false, features = [
     "macros", "server", "transport-streamable-http-server",
 ] }
+schemars = "1"
+sea-orm = { version = "2", default-features = false, features = ["macros", "runtime-tokio", "sqlx-sqlite"] }
+sea-orm-migration = { version = "2", default-features = false, features = ["runtime-tokio", "sqlx-sqlite"] }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+tauri-plugin-log = "2"
+tauri-plugin-opener = "2"
 tempfile = "3"
-tokio = { version = "1", features = ["net", "rt", "sync"] }
+tokio = { version = "1", features = ["fs", "macros", "net", "rt", "sync", "time"] }
 tokio-util = "0.7"
+tower-http = { version = "0.6", features = ["fs"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
 yaml_serde = "0.10"
 
 [target.'cfg(windows)'.dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "webp"] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-single-instance = "2"
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Shell"] }
 
 [dev-dependencies]
-reqwest = { version = "0.13", default-features = false }
 rmcp = { version = "3", default-features = false, features = ["transport-streamable-http-client-reqwest"] }
-tokio = { version = "1", features = ["macros", "time"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

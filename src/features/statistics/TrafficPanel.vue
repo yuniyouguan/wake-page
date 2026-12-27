@@ -1,18 +1,16 @@
 <script setup lang="ts">
-/** @file 工作台和网站详情共用的访问趋势。仅根据示例值生成历史数据。 */
+/** @file 工作台和网站详情共用的访问趋势。全站与单站都按本地自然日聚合。 */
 import { RadioGroupItem, RadioGroupRoot } from "reka-ui";
 import { computed, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import SelectionPill from "@/components/common/SelectionPill.vue";
-import SiteIcon from "@/features/sites/components/SiteIcon.vue";
-import { siteName } from "@/features/sites/format";
-import type { Site } from "@/features/sites/types";
-import { type Metric, trafficMetrics, trafficTotals } from "@/features/statistics/metrics";
+import { useTrafficStore } from "@/features/statistics/store";
+import { type TrafficSite, type Metric, trafficMetrics, trafficTotals } from "@/features/statistics/metrics";
 
 /** 全站统计显示今日排行，单站点显示每日明细。 */
 const props = defineProps<{
   /** 参与汇总的网站。 */
-  sites: Site[];
+  sites: TrafficSite[];
   /** 由触发统计卡指定的初始指标。 */
   initial: Metric;
   /** 是否展示全部网站的排行。 */
@@ -20,6 +18,8 @@ const props = defineProps<{
 }>();
 /** 日期和统计名称使用当前语言。 */
 const { t, locale } = useI18n();
+/** 只消费按日汇总，排行无需初始化网站详情。 */
+const traffic = useTrafficStore();
 /** 选中的趋势。 */
 const metric = ref<Metric>(props.initial);
 /** 默认显示最近一周。 */
@@ -36,7 +36,7 @@ const series = computed(() => {
   return Array.from({ length: days.value }, (_, daysAgo) => {
     const label = format.format(date);
     date.setDate(date.getDate() - 1);
-    return { label, ...trafficTotals(props.sites, daysAgo) };
+    return { label, ...trafficTotals(traffic.rows, daysAgo, props.aggregate ? undefined : props.sites[0]?.id) };
   });
 });
 /** 当前指标按图表方向从早到晚排列，折线和日均值使用同一份数据。 */
@@ -58,7 +58,10 @@ const line = computed(() => points.value.map(point => point.x + "," + point.y).j
 /** 最近的日期排在明细表最前。 */
 const selected = computed(() => series.value[days.value - 1 - cursor.value]);
 /** 全站排行只对副本排序，不打乱快速启动。 */
-const ranked = computed(() => [...props.sites].sort((a, b) => b[metric.value] - a[metric.value]));
+const ranked = computed(() => props.sites.map(site => ({
+  id: site.id, name: site.name, visitors: traffic.today.get(site.id)?.visitors ?? 0,
+  views: traffic.today.get(site.id)?.views ?? 0,
+})).sort((a, b) => b[metric.value] - a[metric.value]));
 
 /** 将水平指针位置吸附到最近的一天。 */
 function inspect(event: PointerEvent) {
@@ -131,7 +134,7 @@ watch(days, count => { cursor.value = count - 1; });
       <tr v-for="item in aggregate ? ranked : series" :key="'id' in item ? item.id : item.label">
         <td>
           <div v-if="'id' in item" class="rank-name">
-            <SiteIcon :id="item.id" /><span class="truncate">{{ siteName(item) }}</span>
+            <span class="truncate">{{ item.name }}</span>
           </div>
           <template v-else>{{ item.label }}</template>
         </td>
@@ -139,7 +142,7 @@ watch(days, count => { cursor.value = count - 1; });
       </tr>
     </tbody>
   </table>
-  <p class="subtle mt-3">{{ t("traffic.sample") }}</p>
+  <p class="subtle mt-3">{{ t("traffic.method") }}</p>
 </template>
 
 <style scoped>

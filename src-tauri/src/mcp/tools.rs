@@ -1,30 +1,49 @@
-//! 只向本机 Agent 发布已实现的静态网站检测工具。
+//! MCP 只负责协议转换，导入、运行和数据读取走和桌面一致的业务入口。
 
-use crate::project::{self, ENTRY};
+use super::requests::*;
+use crate::{
+    app::{Action, Backend},
+    catalog::{self, Import},
+    error::{Issue, Result as AppResult},
+    history, project,
+};
 use rmcp::{
     ServerHandler,
-    handler::server::wrapper::Parameters,
-    model::{CallToolResult, Implementation, ServerCapabilities, ServerConfig},
-    schemars, tool, tool_handler, tool_router,
+    handler::server::{tool::IntoCallToolResult, wrapper::Parameters},
+    model::{CallToolResponse, CallToolResult, Implementation, ServerCapabilities, ServerConfig},
+    tool, tool_handler, tool_router,
 };
-use serde::Deserialize;
 use serde_json::json;
-use std::path::PathBuf;
 
-/// 由 SDK 生成 MCP 工具参数说明。
-#[derive(Deserialize, schemars::JsonSchema)]
-struct InspectRequest {
-    /// 本机静态网站的绝对目录，或其中 index.html 的绝对路径。
-    path: PathBuf,
+/// 各工具直接用 ? 传播业务错误，交给 rmcp 设置 isError 并保留结构化的恢复建议。
+impl IntoCallToolResult for Issue {
+    fn into_call_tool_result(self) -> Result<CallToolResponse, rmcp::ErrorData> {
+        CallToolResult::structured_error(json!({"outcome": "failed", "error": self}))
+            .into_call_tool_result()
+    }
 }
 
-/// 当前应用版本的 MCP 工具集合。
+/// 每个客户端共用同一应用实例。
 #[derive(Clone)]
-pub struct WakePage;
+pub struct WakePage(pub Backend);
+
+impl WakePage {
+    /// 统一返回运行结果和操作进度。
+    async fn control(&self, site_id: &str, action: Action) -> AppResult<CallToolResult> {
+        let result = self.0.library()?.perform(site_id, action).await;
+        let value = json!(result);
+        // 打开浏览器失败时仍然返回可访问的地址和运行 ID。
+        Ok(if result.error.is_some() {
+            CallToolResult::structured_error(value)
+        } else {
+            CallToolResult::structured(value)
+        })
+    }
+}
 
 #[tool_router]
 impl WakePage {
-    /// 只读检查本机 index.html，返回建议名称和入口，不导入网站、不运行脚本。
+    /// 只读检查本机静态 HTML，返回规范目录、选中范围、建议名称及入口。不会导入或运行项目。
     #[tool(annotations(
         read_only_hint = true,
         destructive_hint = false,
@@ -33,21 +52,115 @@ impl WakePage {
     async fn inspect_project(
         &self,
         Parameters(input): Parameters<InspectRequest>,
-    ) -> CallToolResult {
-        match project::inspect(input.path).await {
-            Ok(site) => CallToolResult::structured(json!({
-                "outcome": "completed",
-                "root": site.root,
-                "name": site.name,
-                "entry": ENTRY,
-                "runtime": { "type": "static" },
-                "candidates": [ENTRY],
-                "issues": [],
-            })),
-            Err(error) => CallToolResult::structured_error(json!({
-                "outcome": "failed", "error": error,
-            })),
-        }
+    ) -> AppResult<CallToolResult> {
+        let project = project::inspect(input.path, input.entry).await?;
+        Ok(CallToolResult::structured(json!({
+            "outcome": "completed",
+            "root": project.root, "name": project.name, "entry": project.entry,
+            "scope": project.scope, "category": project.category, "openMode": project.open_mode,
+            "runtime": { "type": project.driver }, "candidates": [project.entry], "issues": []
+        })))
+    }
+
+    /// 将用户选择的静态文件或目录加入网站库。重复导入不覆盖已有配置，不启动服务。
+    #[tool(annotations(
+        destructive_hint = false,
+        idempotent_hint = true,
+        open_world_hint = false
+    ))]
+    async fn import_site(
+        &self,
+        Parameters(input): Parameters<Import>,
+    ) -> AppResult<CallToolResult> {
+        let app = self.0.library()?;
+        let saved = app.import(input).await?;
+        let info = app.summary(saved.site).await;
+        Ok(CallToolResult::structured(json!({
+            "outcome": "completed", "siteId": info.site.id, "created": saved.created,
+            "name": info.site.name, "port": info.site.port, "status": info.live.status,
+            "scope": info.site.scope
+        })))
+    }
+
+    /// 按名称或端口列出网站摘要和可供指定的分类 ID。
+    #[tool(annotations(
+        read_only_hint = true,
+        destructive_hint = false,
+        open_world_hint = false
+    ))]
+    async fn list_sites(&self, Parameters(input): Parameters<Search>) -> AppResult<CallToolResult> {
+        let app = self.0.library()?;
+        let query = input.query.unwrap_or_default().trim().to_lowercase();
+        let sites = app.list().await?.into_iter()
+            .filter(|s| s.site.name.to_lowercase().contains(&query) || s.site.url().contains(&query))
+            .map(|s| json!({
+                "siteId": s.site.id, "name": s.site.name, "root": s.site.folder, "entry": s.site.entry,
+                "port": s.site.port, "status": s.live.status, "category": s.site.category, "url": s.live.url
+            })).collect::<Vec<_>>();
+        let categories = catalog::categories::list(&app.db).await?;
+        Ok(CallToolResult::structured(json!({
+            "outcome": "completed", "sites": sites, "categories": categories
+        })))
+    }
+
+    /// 查看网站配置、当前状态或一次已提交操作的结果，不重复执行操作。
+    #[tool(annotations(
+        read_only_hint = true,
+        destructive_hint = false,
+        open_world_hint = false
+    ))]
+    async fn get_site(&self, Parameters(input): Parameters<Detail>) -> AppResult<CallToolResult> {
+        let app = self.0.library()?;
+        let item = app.get(&input.site_id).await?;
+        let operation = input
+            .operation_id
+            .as_deref()
+            .map(|op| app.operation(&input.site_id, op))
+            .transpose()?;
+        Ok(CallToolResult::structured(json!({
+            "outcome": "completed", "siteId": item.site.id, "name": item.site.name,
+            "root": item.site.folder, "entry": item.site.entry, "category": item.site.category,
+            "scope": item.site.scope, "port": item.site.port, "runtime": { "type": item.site.driver },
+            "openMode": item.site.open_mode, "status": item.live.status, "runId": item.live.run_id,
+            "url": item.live.url, "error": item.live.error, "operation": operation
+        })))
+    }
+
+    /// 在本机启动或复用网站服务，不打开浏览器。
+    #[tool(annotations(
+        destructive_hint = false,
+        idempotent_hint = true,
+        open_world_hint = false
+    ))]
+    async fn start_site(&self, Parameters(input): Parameters<Target>) -> AppResult<CallToolResult> {
+        self.control(&input.site_id, Action::Start).await
+    }
+
+    /// 按用户请求启动或复用服务，并用系统默认浏览器打开网页。
+    #[tool(annotations(destructive_hint = false, open_world_hint = true))]
+    async fn open_site(&self, Parameters(input): Parameters<Target>) -> AppResult<CallToolResult> {
+        self.control(&input.site_id, Action::Open).await
+    }
+
+    /// 停止唤页托管的网站或取消准备，不结束外部进程。
+    #[tool(annotations(idempotent_hint = true, open_world_hint = false))]
+    async fn stop_site(&self, Parameters(input): Parameters<Target>) -> AppResult<CallToolResult> {
+        self.control(&input.site_id, Action::Stop).await
+    }
+
+    /// 查看指定网站最近的脱敏运行事件，默认 50 条。
+    #[tool(annotations(
+        read_only_hint = true,
+        destructive_hint = false,
+        open_world_hint = false
+    ))]
+    async fn get_logs(&self, Parameters(input): Parameters<Logs>) -> AppResult<CallToolResult> {
+        let app = self.0.library()?;
+        catalog::get(&app.db, &input.site_id).await?;
+        let logs = history::recent(&app.db, &input.site_id, input.limit.unwrap_or(50)).await?;
+        Ok(CallToolResult::structured(json!({
+            "outcome": "completed", "siteId": input.site_id, "logs": logs
+        })))
     }
 }
 

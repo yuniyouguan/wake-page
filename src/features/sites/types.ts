@@ -1,58 +1,72 @@
-/** @file 工作台、网站管理与预览数据共用的网站模型。 */
+import type { Category } from "@/features/categories/model";
+import type { Live } from "@/features/runtime/types";
 
-/** 管理页的分类筛选和编辑表单使用同一组选项。 */
-export const categories = ["tools", "life", "design", "other"] as const;
-
-/** 配置选项和类型由同一份默认命令表决定，HTML 使用内置服务。 */
-export const defaultCommands = { HTML: "", Vue: "pnpm dev", React: "npm run dev" } as const;
-
-/** 单条运行记录，端口和命令保留事件发生时的值。 */
-export interface SiteLog {
-  /** 事件时间。 */
-  time: number;
-  /** 启动输出、就绪、端口冲突或停止。 */
-  event: "start" | "ready" | "busy" | "stop";
-  /** 启动命令或端口。 */
-  value: string | number;
-}
-
-/** 界面使用的网站快照，包含配置、运行状态和今日统计。 */
-export interface Site {
-  /** 当前会话中唯一的网站标识。 */
+/** 持久化网站信息，由原生端从网站和主服务配置组装。 */
+export interface SiteConfig {
+  /** 同一网站在重命名、移动和重启时保持不变。 */
   id: string;
-  /** 自定义名称，缺省时随语言包切换。 */
-  name?: string;
-  /** 随应用打包的封面，新建网站没有快照。 */
-  preview?: string;
-  /** 用户填写或示例提供的项目目录。 */
+  /** 实际保存的网站名。 */
+  name: string;
+  /** 规范化后的项目目录。 */
   folder: string;
-  /** 网站归类。 */
-  category: typeof categories[number];
-  /** 网站运行类型。 */
-  type: keyof typeof defaultCommands;
-  /** HTML 使用内置服务，其他项目显示可编辑的示例命令。 */
-  command: string;
-  /** 启动端口。 */
+  /** 相对于项目目录的 HTML 入口。 */
+  entry: string;
+  /** 文件模式只允许读取入口本身。 */
+  scope: "file" | "directory";
+  /** 分类 ID 或虚拟的 other。 */
+  category: string;
+  /** 运行驱动，与网站使用的框架无关。 */
+  driver: "static";
+  /** 即使下线也保留端口，避免改变浏览器的本地存储来源。 */
   port: number;
-  /** 默认浏览器或独立应用窗口。 */
-  openMode: "browser" | "window";
-  /** 是否在预览中开启局域网访问。 */
-  shared: boolean;
-  /** 最后一次使用的时间，新添加的网站可以尚未启动。 */
-  lastUsed?: number;
-  /** 本次运行的开始时间，未运行时为空。 */
-  startedAt?: number;
-  /** 最近一次启动冲突的端口，重试成功后清除。 */
-  failedPort?: number;
-  /** 仅保留本次预览中的输出。 */
-  logs: SiteLog[];
-  /** 今日估算访客数。 */
-  visitors: number;
-  /** 今日浏览量。 */
-  views: number;
+  /** 默认浏览器。 */
+  openMode: "browser";
+  /** 快速启动的收藏顺序，未收藏时为空。 */
+  favoriteOrder: number | null;
+  /** 成功打开浏览器的时间。 */
+  lastUsed: number | null;
+  /** 首次登记时间。 */
+  createdAt: number;
 }
 
-/** 配置表单只提交可编辑字段，保存时保留运行状态、统计和日志。 */
-export type SiteSettingsDraft = Required<Pick<Site,
-  "name" | "folder" | "category" | "port" | "command" | "openMode" | "type"
->>;
+/** 列表只需要配置、实时状态和封面版本。访问与日志单独读取。 */
+export interface Site extends SiteConfig, Live {
+  /** 最近一次成功写入封面的时间。 */
+  cover: number | null;
+}
+
+/** 站点与分类作为一个界面快照更新。 */
+export interface Snapshot {
+  /** 最近使用在前，未使用的网站按登记时间排列。 */
+  sites: Site[];
+  /** 用户定义的顺序。 */
+  categories: Category[];
+}
+
+/** 新建只需选择路径，其余字段可使用检测结果。 */
+export interface ImportSite {
+  /** 保留用户最初选取的文件或目录，避免扩大访问范围。 */
+  path: string;
+  /** 自定义显示名。 */
+  name: string;
+  /** 用户选择的分类。 */
+  category: string;
+  /** 默认交给系统分配。 */
+  port?: number;
+}
+
+/** 重复导入复用已有配置。 */
+export interface Imported {
+  /** 实际入库的网站，名称可能与输入不同。 */
+  site: SiteConfig;
+  /** 新建和复用时显示不同的结果。 */
+  created: boolean;
+}
+
+/** 修改时仅传递可编辑字段，避免旧的表单覆盖新的运行状态。 */
+export type SiteSettingsDraft = Pick<SiteConfig, "id" | "name" | "category"> & {
+  /** 仅提交实际变更的端口。 */
+  port?: number;
+  /** 仅在重新选择入口时提交。 */
+  path?: string;
+};

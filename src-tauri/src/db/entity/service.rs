@@ -1,0 +1,44 @@
+//! 静态网站使用 main 服务，端口归具体服务所有。
+
+use sea_orm::entity::prelude::*;
+
+/// 静态网站使用 main 服务，端口归具体服务所有。
+#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+#[sea_orm(table_name = "site_services")]
+pub struct Model {
+    /// 所属网站。
+    #[sea_orm(primary_key, auto_increment = false)]
+    pub site_id: String,
+    /// 网站内的稳定服务键。
+    #[sea_orm(primary_key, auto_increment = false)]
+    pub service_key: String,
+    /// 运行驱动。
+    pub driver: String,
+    /// 项目内工作目录。
+    pub working_dir: String,
+    /// 保留的本机端口。
+    pub port: i32,
+    /// 显式授权的资源范围。
+    pub serve_scope: String,
+}
+
+/// 通过外键直接查询所属网站。
+#[derive(Clone, Copy, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {
+    /// 所属网站。
+    #[sea_orm(
+        belongs_to = "super::site::Entity",
+        from = "Column::SiteId",
+        to = "super::site::Column::Id"
+    )]
+    Site,
+}
+
+impl Related<super::site::Entity> for Entity {
+    /// 使用迁移中定义的外键关联。
+    fn to() -> RelationDef {
+        Relation::Site.def()
+    }
+}
+
+impl ActiveModelBehavior for ActiveModel {}

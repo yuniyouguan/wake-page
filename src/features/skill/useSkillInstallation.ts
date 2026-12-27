@@ -1,7 +1,18 @@
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { installSkill, skillStatus, type SkillStatus } from "@/features/skill/api";
 import { desktop } from "@/lib/desktop";
+import { invoke } from "@tauri-apps/api/core";
+
+/** 当前用户的全局 Skill 与随包版本比较后的状态。 */
+type SkillStatus = "missing" | "updateAvailable" | "installed" | "unreadable";
+
+/** 文件写入与本机服务启动分别反馈，端口冲突不会撤销已经安装的文件。 */
+interface InstallResult {
+  /** 本机文件的最终状态。 */
+  status: SkillStatus;
+  /** 服务启动失败时由 Rust 返回可翻译的错误码。 */
+  mcpError: string | null;
+}
 
 /** 用户已看过引导。安装状态始终以实际文件为准。 */
 const guideKey = "wakepage.skillGuideSeen";
@@ -22,7 +33,7 @@ export function useSkillInstallation() {
 
   onMounted(async () => {
     if (!desktop) return;
-    const current = await skillStatus().catch(() => "unreadable" as const);
+    const current = await invoke<SkillStatus>("skill_status").catch(() => "unreadable" as const);
     if (busy.value || open.value) return;
     status.value = current;
     if (current === "missing" && !localStorage.getItem(guideKey)) open.value = true;
@@ -42,7 +53,7 @@ export function useSkillInstallation() {
     issue.value = "";
     localStorage.setItem(guideKey, "true");
     try {
-      const result = await installSkill();
+      const result = await invoke<InstallResult>("install_skill");
       status.value = result.status;
       issue.value = result.mcpError ?? (result.status === "unreadable" ? "unreadable" : "");
     } catch (cause) {

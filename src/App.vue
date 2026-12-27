@@ -4,11 +4,16 @@ import { useTimeoutFn } from "@vueuse/core";
 import { computed, nextTick, shallowRef, watch, watchEffect } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterView, useRouter, type RouteLocationNormalizedLoaded } from "vue-router";
+import AppNotice from "@/components/layout/AppNotice.vue";
 import AppTitleBar from "@/components/layout/AppTitleBar.vue";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useLibrarySync } from "@/composables/useLibrarySync";
 import { useSystemTray } from "@/composables/useSystemTray";
-import SiteDialogs from "@/features/sites/components/SiteDialogs.vue";
-import SiteDrawer from "@/features/sites/components/SiteDrawer.vue";
+import SiteDialogs from "@/features/panels/SiteDialogs.vue";
+import SiteDrawer from "@/features/site-details/SiteDrawer.vue";
+import UtilityDialog from "@/features/panels/UtilityDialog.vue";
+import { useSitesStore } from "@/features/sites/store";
+import { desktop } from "@/lib/desktop";
 import { usePreferencesStore } from "@/stores/preferences";
 
 /** 当前设备的语言与主题。 */
@@ -22,6 +27,10 @@ watchEffect(() => {
   document.documentElement.classList.toggle("dark", preferences.theme === "dark");
   document.title = t("app.name");
 });
+
+/** 原生事件在页面之外订阅，切页期间只有一份数据源。 */
+const sites = useSitesStore();
+useLibrarySync();
 
 /** 同步初始语言后再创建托盘，避免先显示默认语言。 */
 const trayReady = useSystemTray();
@@ -64,9 +73,18 @@ watch(currentRoute, async (to, from) => {
     :inert="page.path !== currentRoute.path" :style="{ '--motion-page': pageDuration + 'ms' }"
   >
     <main class="page">
-      <RouterView :route="page" />
+      <p v-if="desktop && !sites.ready" role="status" class="py-12 text-center text-muted-foreground">
+        {{ t("home.loading") }}
+      </p>
+      <div v-else-if="sites.problem" class="surface flex items-center gap-3 p-4" role="alert">
+        <span>{{ sites.problem }}</span>
+        <button class="text-action shrink-0" @click="sites.reload">{{ t("sites.retry") }}</button>
+      </div>
+      <RouterView v-if="!desktop || (sites.ready && (!sites.problem || sites.items.length))" :route="page" />
     </main>
   </ScrollArea>
   <SiteDialogs />
   <SiteDrawer />
+  <UtilityDialog />
+  <AppNotice />
 </template>

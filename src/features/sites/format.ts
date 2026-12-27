@@ -1,12 +1,13 @@
-import type { Site } from "@/features/sites/types";
-import { i18n } from "@/i18n";
+import type { SiteConfig } from "@/features/sites/types";
 
-/** 切换语言时仅翻译示例名称，保留用户输入的原文。 */
-export function siteName(site: Site): string {
-  return site.name ?? i18n.global.t(`samples.${site.id}`);
+/** 即使网站已停止也能按保留端口搜索。 */
+export function siteAddress(site: SiteConfig) {
+  return `localhost:${site.port}`;
 }
 
-/** 列表展示、搜索和复制链接时使用同一地址。 */
-export function siteAddress(site: Site) {
-  return `localhost:${site.port}`;
+/** 显示原始授权对象，单文件编辑时不能丢失文件名。 */
+export function sitePath(site: SiteConfig) {
+  if (site.scope === "directory") return site.folder;
+  const separator = site.folder.includes("\\") ? "\\" : "/";
+  return site.folder.replace(/[\\/]$/, "") + separator + site.entry;
 }

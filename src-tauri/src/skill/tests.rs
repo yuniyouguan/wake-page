@@ -22,7 +22,7 @@ fn upgrades_legacy_and_older_skills_only_on_request() {
     let target = dir.path().join("SKILL.md");
     for old in [
         "---\nname: wakepage\n---\nmetadata:\n  version: \"99.0.0\"",
-        "---\r\nmetadata:\r\n  version: '0.10.0'\r\n---\r\n旧版说明",
+        "---\r\nmetadata:\r\n  version: '1.0.0'\r\n---\r\n旧版只读检测说明",
     ] {
         fs::write(&target, old).unwrap();
         assert_eq!(status(&target), SkillStatus::UpdateAvailable);

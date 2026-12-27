@@ -1,13 +1,16 @@
 <script setup lang="ts">
 /** @file 快速启动卡、网站网格和两种列表共用同一套网站操作。 */
-import { ArrowUpRight, Clock3, ExternalLink, PanelsTopLeft, Play, Square, Star } from "@lucide/vue";
+import { ArrowUpRight, Clock3, ExternalLink, Play, Square, Star } from "@lucide/vue";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
-import SiteIcon from "@/features/sites/components/SiteIcon.vue";
+import { useRuntimeStore } from "@/features/runtime/store";
+import { starting } from "@/features/runtime/types";
+import SiteCover from "@/features/sites/components/SiteCover.vue";
+import CategoryIcon from "@/features/categories/CategoryIcon.vue";
 import SiteMenu from "@/features/sites/components/SiteMenu.vue";
-import SiteStatus from "@/features/sites/components/SiteStatus.vue";
-import { siteAddress, siteName } from "@/features/sites/format";
+import SiteStatus from "@/features/runtime/SiteStatus.vue";
+import { siteAddress } from "@/features/sites/format";
 import { useSitesStore } from "@/features/sites/store";
 import type { Site } from "@/features/sites/types";
 import { useSitePanelsStore } from "@/stores/sitePanels";
@@ -26,14 +29,16 @@ const props = defineProps<{
 const { t, locale } = useI18n();
 /** 两页共用的打开、管理和收藏操作。 */
 const sites = useSitesStore();
+/** 运行请求与弹层互不依赖。 */
+const runtime = useRuntimeStore();
 /** 统一处理站点预览与详情入口。 */
 const panels = useSitePanelsStore();
 /** 列表行不参与卡片预览缩放。 */
 const row = computed(() => props.view === "list" || props.view === "running");
 /** 缩略图、站名和操作提示共用当前语言下的名称。 */
-const name = computed(() => siteName(props.site));
+const name = computed(() => props.site.name);
 /** 启动与打开在缩略图和操作栏使用同一文案。 */
-const launchLabel = computed(() => t(props.site.startedAt ? "sites.open" : "sites.start"));
+const launchLabel = computed(() => t(props.site.url ? "sites.open" : "sites.launch"));
 /** 收藏状态随菜单、抽屉和快捷按钮同步。 */
 const favorite = computed(() => sites.isFavorite(props.site.id));
 /** 按钮提示与无障碍名称始终一致。 */
@@ -59,31 +64,30 @@ const lastUsed = computed(() => {
 <template>
   <article class="site-entry" :class="{ surface: !row }" :data-view="row ? 'list' : view">
     <button
-      v-if="!row" class="thumbnail"
+      v-if="!row" class="thumbnail" :disabled="runtime.busy(site)"
       :aria-label="launchLabel + ' · ' + name"
-      @click="panels.open(site.id)"
+      @click="runtime.control(site.id, 'open')"
     >
-      <img v-if="site.preview" :src="site.preview" alt="" />
-      <PanelsTopLeft v-else class="no-snapshot" />
+      <SiteCover :site="site" />
       <span v-if="view === 'recent'" class="open-arrow"><ArrowUpRight /></span>
     </button>
     <div class="entry-info" :class="{ 'library-row': view === 'list', 'running-row': view === 'running' }">
       <div class="identity">
-        <SiteIcon :id="site.id" />
+        <CategoryIcon :item="sites.category(site.category)" />
         <button
-          class="entry-name truncate"
+          class="entry-name truncate" :disabled="view === 'recent' && runtime.busy(site)"
           :title="view === 'recent' ? name : t('sites.details') + ' · ' + name"
-          @click="view === 'recent' ? panels.open(site.id) : panels.details(site.id)"
+          @click="view === 'recent' ? runtime.control(site.id, 'open') : panels.details(site.id)"
         >
           {{ name }}
         </button>
       </div>
       <template v-if="view !== 'recent'">
-        <span v-if="view === 'list'" class="entry-type">{{ site.type }}</span>
-        <SiteStatus :site="site" />
+        <span v-if="view === 'list'" class="entry-type">HTML</span>
+        <SiteStatus :status="site.status" />
         <span class="entry-address" :title="siteAddress(site)">
           <template v-if="view === 'list'">{{ site.port }}</template>
-          <template v-else-if="site.startedAt"><span>localhost:</span>{{ site.port }}</template>
+          <template v-else-if="site.url"><span>localhost:</span>{{ site.port }}</template>
         </span>
         <span v-if="view === 'running'" class="duration" :title="t('home.uptime')"><Clock3 /> {{ duration }}</span>
         <span v-if="view === 'list'" class="last-used truncate" :title="site.lastUsed ? new Date(site.lastUsed).toLocaleString(locale) : undefined">
@@ -99,11 +103,14 @@ const lastUsed = computed(() => {
         >
           <Star :fill="favorite ? 'currentColor' : 'none'" />
         </Button>
-        <button v-else class="text-action launch" @click="panels.open(site.id)">
-          <ExternalLink v-if="site.startedAt" /><Play v-else />
+        <button v-else-if="starting(site.status)" class="text-action stop" @click="runtime.control(site.id, 'stop')">
+          <Square /> {{ t("dialogs.cancel") }}
+        </button>
+        <button v-else class="text-action launch" :disabled="runtime.busy(site)" @click="runtime.control(site.id, 'open')">
+          <ExternalLink v-if="site.url" /><Play v-else />
           {{ launchLabel }}
         </button>
-        <button v-if="row && site.startedAt" class="text-action stop" @click="sites.stop(site.id)">
+        <button v-if="row && site.url" class="text-action stop" @click="runtime.control(site.id, 'stop')">
           <Square /> {{ t("sites.stop") }}
         </button>
         <SiteMenu :site="site" />
@@ -114,6 +121,7 @@ const lastUsed = computed(() => {
 
 <style scoped>
 .site-entry { min-width: 0; }
+.site-entry button:disabled { cursor: default; }
 .site-entry:not([data-view="list"]) { container-type: inline-size; padding: 4px 4px 0; }
 .thumbnail {
   display: grid;
@@ -127,7 +135,7 @@ const lastUsed = computed(() => {
   background-color: var(--muted);
 }
 .thumbnail:focus-visible { outline-offset: -3px; }
-.thumbnail img {
+.thumbnail :deep(img) {
   position: absolute;
   width: 100%;
   height: 100%;
@@ -136,9 +144,9 @@ const lastUsed = computed(() => {
   transform-origin: right top;
   transition: transform var(--motion-panel) var(--ease-out-soft);
 }
-.thumbnail:hover img { transform: scale(1.018); }
-.thumbnail:active img { transform: scale(1); transition-duration: var(--motion-press); }
-.thumbnail .no-snapshot { width: 2.5rem; height: 2.5rem; color: var(--muted-foreground); }
+.thumbnail:not(:disabled):hover :deep(img) { transform: scale(1.018); }
+.thumbnail:active :deep(img) { transform: scale(1); transition-duration: var(--motion-press); }
+.thumbnail :deep(.no-snapshot) { width: 2.5rem; height: 2.5rem; color: var(--muted-foreground); }
 .open-arrow {
   display: grid;
   place-items: center;
@@ -210,7 +218,7 @@ const lastUsed = computed(() => {
 [data-view="list"] + [data-view="list"] { box-shadow: inset 0 1px var(--border); }
 [data-view="list"] .entry-name { font-size: .97rem; }
 [data-view="list"] .text-action { font-size: .9rem; min-width: 4.8rem; }
-/* 默认窗口下让 12 条示例记录在同一页内完整显示。 */
+/* 矮窗口下适当收紧列表行距。 */
 @media (max-height: 840px) {
   [data-view="list"] .library-row { min-height: 44px; }
 }
