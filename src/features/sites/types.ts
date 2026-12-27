@@ -55,6 +55,14 @@ export interface ImportSite {
   port?: number;
 }
 
+/** 只读检测结果，不含登记后的端口、收藏与运行状态。 */
+export type Project = Pick<SiteConfig, "name" | "entry" | "scope" | "driver"> & {
+  /** 规范化的项目目录，不能替换用户最初选择的路径。 */
+  root: string;
+  /** 项目配置文件建议的分类。 */
+  category: string | null;
+};
+
 /** 重复导入复用已有配置。 */
 export interface Imported {
   /** 实际入库的网站，名称可能与输入不同。 */

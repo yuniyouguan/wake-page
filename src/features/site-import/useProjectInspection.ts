@@ -1,18 +1,12 @@
 import { ref, watch, type Ref } from "vue";
+import { useSitesStore } from "@/features/sites/store";
+import type { Project } from "@/features/sites/types";
 import { explain } from "@/lib/issues";
-import { invoke } from "@tauri-apps/api/core";
-import type { SiteConfig } from "@/features/sites/types";
-
-/** 检测结果不含登记后的端口、收藏与运行状态。 */
-export type Project = Pick<SiteConfig, "name" | "entry" | "scope" | "driver"> & {
-  /** 规范化的项目目录，不能用于替换用户最初选择的路径。 */
-  root: string;
-  /** 项目配置文件建议的分类。 */
-  category: string | null;
-};
 
 /** 新建和重新定位共用选择、检查及错误处理。 */
 export function useProjectInspection(path: Ref<string>) {
+  /** 外部读写交给网站 Store，检测结果只属于当前表单。 */
+  const sites = useSitesStore();
   /** 手动修改路径后立即作废之前的识别结果。 */
   const project = ref<Project>();
   /** 选择文件与读取期间避免重复提交。 */
@@ -31,11 +25,11 @@ export function useProjectInspection(path: Ref<string>) {
     checking.value = true;
     try {
       if (kind) {
-        const selected = await invoke<string | null>("choose_project", { scope: kind });
+        const selected = await sites.chooseProject(kind);
         if (!selected) return;
         path.value = selected;
       }
-      project.value = await invoke<Project>("inspect_project", { path: path.value });
+      project.value = await sites.inspectProject(path.value);
       error.value = "";
     } catch (cause) {
       project.value = undefined;

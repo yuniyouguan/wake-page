@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /** @file 桌面应用设置。系统启动项以 Windows 为准，语言和外观沿用当前用户的偏好。 */
 import { ArrowLeft, ChevronRight, Languages, MonitorCog, Power, ScrollText } from "@lucide/vue";
-import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
-import { useAsyncState, useEventListener } from "@vueuse/core";
+import { useEventListener } from "@vueuse/core";
 import { RadioGroupItem, RadioGroupRoot } from "reka-ui";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
@@ -24,22 +23,10 @@ const { t } = useI18n();
 const languages = { "zh-CN": "简体中文", en: "English" } satisfies Record<Locale, string>;
 /** 返回来源页面时保留路径与查询参数。 */
 const router = useRouter();
-/** 浏览器预览不读写系统启动项。 */
-const windows = desktop && import.meta.env.WINDOWS;
 
-/** 传入目标值时修改启动项，首次进入或重新聚焦时只读取实际状态。 */
-const { state: autostart, isLoading, error, executeImmediate: syncStartup } = useAsyncState(
-  async (enabled?: boolean) => {
-    if (enabled !== undefined) await (enabled ? enable() : disable());
-    return isEnabled();
-  },
-  false, { immediate: windows, resetOnExecute: false },
-);
-
-if (windows) {
-  useEventListener(window, "focus", () => {
-    if (!isLoading.value) void syncStartup();
-  });
+if (preferences.supportsStartup) {
+  void preferences.syncStartup();
+  useEventListener(window, "focus", () => preferences.syncStartup());
 }
 
 /** 浏览器直接访问设置链接时没有应用内来路，返回工作台。 */
@@ -65,14 +52,14 @@ function back() {
           <Power />
           <div>
             <label for="autostart">{{ t("settings.autoStart") }}</label>
-            <p id="startup-hint">{{ t(windows ? "settings.autoStartHint" : "settings.windowsOnly") }}</p>
-            <p v-if="error" role="alert">{{ t("settings.startupError") }}</p>
+            <p id="startup-hint">{{ t(preferences.supportsStartup ? "settings.autoStartHint" : "settings.windowsOnly") }}</p>
+            <p v-if="preferences.startupError" role="alert">{{ t("settings.startupError") }}</p>
           </div>
-          <Button v-if="error" variant="outline" @click="syncStartup()">{{ t("sites.retry") }}</Button>
+          <Button v-if="preferences.startupError" variant="outline" @click="preferences.syncStartup()">{{ t("sites.retry") }}</Button>
           <Switch
-            v-else id="autostart" :model-value="autostart" :disabled="!windows"
-            :aria-busy="isLoading" aria-describedby="startup-hint"
-            @update:model-value="!isLoading && syncStartup($event)"
+            v-else id="autostart" :model-value="preferences.autostart" :disabled="!preferences.supportsStartup"
+            :aria-busy="preferences.syncingStartup" aria-describedby="startup-hint"
+            @update:model-value="preferences.syncStartup"
           />
         </div>
       </div>

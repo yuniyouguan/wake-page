@@ -4,7 +4,7 @@ import { FileCode2, FolderOpen } from "@lucide/vue";
 import { useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
-import type { Project } from "@/features/site-import/useProjectInspection";
+import type { Project } from "@/features/sites/types";
 
 /** 用户选中的原始绝对路径。 */
 const path = defineModel<string>({ required: true });

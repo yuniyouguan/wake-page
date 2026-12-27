@@ -1,6 +1,5 @@
 <script setup lang="ts">
 /** @file 网站当前状态、封面、本机访问及来源。 */
-import { invoke } from "@tauri-apps/api/core";
 import { Camera, Check, Copy, ExternalLink, FolderOpen, PanelsTopLeft } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -8,25 +7,20 @@ import { useRuntimeStore } from "@/features/runtime/store";
 import SiteCover from "@/features/sites/components/SiteCover.vue";
 import { useCopyText } from "@/composables/useCopyText";
 import { sitePath } from "@/features/sites/format";
+import { useSitesStore } from "@/features/sites/store";
 import type { Site } from "@/features/sites/types";
 import { explain } from "@/lib/issues";
-import { useNoticeStore } from "@/stores/notice";
 
 /** 当前抽屉选择的网站。 */
-const props = defineProps<{ site: Site }>();
+defineProps<{ site: Site }>();
 /** 当前语言和日期格式。 */
 const { t, locale } = useI18n();
 /** 操作由原生端按站点 ID 定位实际数据。 */
 const runtime = useRuntimeStore();
 /** 复制真实链接，含嵌套入口。 */
 const { label, copy } = useCopyText("sites.copy");
-/** 目录打开失败时给出提示。 */
-const notice = useNoticeStore();
-
-/** 两个动作都由后端按网站 ID 定位，成功时无需本地改写网站状态。 */
-function request(command: "refresh_cover" | "open_site_folder") {
-  return invoke(command, { id: props.site.id }).catch(notice.report);
-}
+/** 封面与目录操作共用网站库中的稳定 ID。 */
+const sites = useSitesStore();
 </script>
 
 <template>
@@ -42,7 +36,7 @@ function request(command: "refresh_cover" | "open_site_folder") {
       <template v-else-if="site.cover">{{ t("detail.captured", { time: new Date(site.cover).toLocaleString(locale) }) }}</template>
       <template v-else>{{ t("detail.noPreview") }}</template>
     </small>
-    <button v-if="site.url" class="text-action shrink-0" :disabled="site.capturing" @click="request('refresh_cover')">
+    <button v-if="site.url" class="text-action shrink-0" :disabled="site.capturing" @click="sites.refreshCover(site.id)">
       <Camera />{{ t("detail.refresh") }}
     </button>
   </div>
@@ -51,7 +45,7 @@ function request(command: "refresh_cover" | "open_site_folder") {
     <dt>{{ t("inspection.path") }}</dt>
     <dd>
       <span>{{ sitePath(site) }}</span>
-      <Button variant="ghost" size="icon" :aria-label="t('detail.directory')" :title="t('detail.directory')" @click="request('open_site_folder')">
+      <Button variant="ghost" size="icon" :aria-label="t('detail.directory')" :title="t('detail.directory')" @click="sites.openFolder(site.id)">
         <FolderOpen />
       </Button>
     </dd>

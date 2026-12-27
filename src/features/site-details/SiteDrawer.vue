@@ -11,7 +11,7 @@ import SelectionPill from "@/components/common/SelectionPill.vue";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import CategoryIcon from "@/features/categories/CategoryIcon.vue";
-import SiteLogs from "@/features/history/SiteLogs.vue";
+import SiteLogs from "@/features/logs/SiteLogs.vue";
 import SiteOverview from "@/features/site-details/SiteOverview.vue";
 import SiteSettings from "@/features/site-details/SiteSettings.vue";
 import SiteStatus from "@/features/runtime/SiteStatus.vue";
@@ -98,7 +98,7 @@ function restoreFocus(event: Event) {
               <TabsContent value="overview"><SiteOverview :site="site" /></TabsContent>
               <TabsContent value="settings"><SiteSettings ref="settings" :site="site" /></TabsContent>
               <TabsContent value="traffic"><TrafficPanel :sites="[site]" :initial="panel.metric" /></TabsContent>
-              <TabsContent value="logs"><SiteLogs :id="site.id" /></TabsContent>
+              <TabsContent value="logs"><SiteLogs :key="site.id" :id="site.id" /></TabsContent>
             </div>
           </ScrollArea>
         </TabsRoot>

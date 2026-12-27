@@ -8,12 +8,12 @@ import AppNotice from "@/components/layout/AppNotice.vue";
 import AppTitleBar from "@/components/layout/AppTitleBar.vue";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useLibrarySync } from "@/composables/useLibrarySync";
-import { useSystemTray } from "@/composables/useSystemTray";
 import SiteDialogs from "@/features/panels/SiteDialogs.vue";
 import SiteDrawer from "@/features/site-details/SiteDrawer.vue";
 import UtilityDialog from "@/features/panels/UtilityDialog.vue";
 import { useSitesStore } from "@/features/sites/store";
 import { desktop } from "@/lib/desktop";
+import { useDesktopStore } from "@/stores/desktop";
 import { usePreferencesStore } from "@/stores/preferences";
 
 /** 当前设备的语言与主题。 */
@@ -33,7 +33,7 @@ const sites = useSitesStore();
 useLibrarySync();
 
 /** 同步初始语言后再创建托盘，避免先显示默认语言。 */
-const trayReady = useSystemTray();
+useDesktopStore().watchTray();
 /** 按路由声明顺序确定滑动方向，设置入口位于两个主页面右侧。 */
 const { currentRoute, options } = useRouter();
 /** 固定新旧视口的挂载顺序，快速反向切换时无需移动 DOM。 */
@@ -71,7 +71,7 @@ watch(currentRoute, async (to, from) => {
 </script>
 
 <template>
-  <AppTitleBar :tray-ready="trayReady" />
+  <AppTitleBar />
   <ScrollArea
     v-for="page in pages" :key="page.path" type="auto"
     class="page-scroll" :class="{ switching: leavingRoute }" :data-page="page.name"

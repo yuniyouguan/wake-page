@@ -1,47 +1,33 @@
 <script setup lang="ts">
 /** @file 无边框桌面窗口的系统按钮。浏览器预览仅展示外观，不调用原生接口。 */
 import { Copy, Minus, Square, X } from "@lucide/vue";
-import { computed, onUnmounted, ref } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { appWindow } from "@/lib/desktop";
+import { desktop } from "@/lib/desktop";
+import { useDesktopStore } from "@/stores/desktop";
 
 /** 窗口操作提示。 */
 const { t } = useI18n();
-/** 根据托盘是否就绪设置关闭按钮的提示和无障碍名称。 */
-const props = defineProps<{
-  /** 由应用入口同步托盘创建结果。 */
-  trayReady: boolean;
-}>();
-/** 兼容拖拽贴靠、双击标题栏和系统快捷键产生的状态变化。 */
-const maximized = ref(false);
+/** 系统窗口状态和托盘就绪状态决定按钮的图标及提示。 */
+const shell = useDesktopStore();
+shell.watchWindow();
 /** 窗口动作与图标一一对应，按钮提示和无障碍名称共用同一份文案。 */
 const controls = computed(() => [
   { action: "minimize", icon: Minus, label: t("app.minimize") },
   {
     action: "toggleMaximize",
-    icon: maximized.value ? Copy : Square,
-    label: t(maximized.value ? "app.restore" : "app.maximize"),
+    icon: shell.maximized ? Copy : Square,
+    label: t(shell.maximized ? "app.restore" : "app.maximize"),
   },
-  { action: "close", icon: X, label: t(props.trayReady ? "tray.hide" : "app.close") },
+  { action: "close", icon: X, label: t(shell.trayReady ? "tray.hide" : "app.close") },
 ] as const);
-
-/** 系统完成窗口尺寸变更后刷新最大化图标。 */
-async function syncMaximized() {
-  if (appWindow) maximized.value = await appWindow.isMaximized();
-}
-
-if (appWindow) {
-  void syncMaximized();
-  const subscription = appWindow.onResized(syncMaximized);
-  onUnmounted(() => { void subscription.then(unlisten => unlisten()); });
-}
 </script>
 
 <template>
   <div class="caption-buttons">
     <button
       v-for="{ action, icon, label } in controls" :key="action"
-      :disabled="!appWindow" :title="label" :aria-label="label" @click="appWindow?.[action]()"
+      :disabled="!desktop" :title="label" :aria-label="label" @click="shell.controlWindow(action)"
     >
       <component :is="icon" />
     </button>

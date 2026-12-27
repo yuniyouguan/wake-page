@@ -1,24 +1,22 @@
 <script setup lang="ts">
 /** @file 自定义分类的名称、图标、颜色和显示顺序。删除分类只解除网站关联。 */
-import { invoke } from "@tauri-apps/api/core";
 import { ChevronDown, ChevronUp, GripVertical, Pencil, Plus, Trash2 } from "@lucide/vue";
 import { nextTick, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { usePointerOrder } from "@/composables/usePointerOrder";
 import CategoryIcon from "@/features/categories/CategoryIcon.vue";
-import { categoryColors, categoryIcons, categoryName, type Category } from "@/features/categories/model";
+import { categoryColors, categoryIcons, categoryName, type Category, type CategoryDraft } from "@/features/categories/model";
+import { useSitesStore } from "@/features/sites/store";
 import { desktop } from "@/lib/desktop";
 import { explain } from "@/lib/issues";
 
-/** 不包含虚拟的未分类选项。 */
-const props = defineProps<{ items: Category[] }>();
-/** 提交成功后由宿主刷新关联数据。 */
-const emit = defineEmits<{ saved: [] }>();
+/** 所有分类操作同步到网站库，弹窗只维护编辑状态。 */
+const sites = useSitesStore();
 /** 系统预设分类和操作文案。 */
 const { t } = useI18n();
 /** 保留未提交编辑，只有点击保存才更改用户数据。 */
-const draft = ref<Pick<Category, "icon" | "color"> & { id?: string; name: string }>();
+const draft = ref<CategoryDraft>();
 /** 准备解除关联的分类。 */
 const removing = ref<Category>();
 /** 数据库写入时阻止重复提交。 */
@@ -28,7 +26,9 @@ const error = ref("");
 /** 切换为编辑时把焦点交给名称。 */
 const field = useTemplateRef("field");
 /** 复用收藏的鼠标拖放和键盘调序。 */
-const { moving, target, offset, begin, move } = usePointerOrder(reorder);
+const { moving, target, offset, begin, move } = usePointerOrder((from, to) =>
+  submit(() => sites.moveCategory(from, to)),
+);
 
 /** 编辑内置项时以当前本地化名称作为初始值。 */
 async function edit(item?: Category) {
@@ -40,28 +40,18 @@ async function edit(item?: Category) {
   field.value?.focus();
 }
 
-/** 各操作提交后复用同一份界面同步和失败反馈。 */
-async function submit(command: "save_category" | "remove_category" | "reorder_categories", args: Record<string, unknown>) {
+/** 提交成功再收起编辑器，保存失败保留草稿。 */
+async function submit(action: () => Promise<void> | undefined) {
   if (busy.value) return;
   busy.value = true;
   try {
-    await invoke(command, args);
-    emit("saved");
+    await action();
     closeEditor();
   } catch (cause) {
     error.value = explain(cause);
   } finally {
     busy.value = false;
   }
-}
-
-/** 只写入用户松手时的完整顺序，不提交中间状态。 */
-async function reorder(from: number, to: number) {
-  if (from === to || !props.items[from] || !props.items[to]) return;
-  const ids = props.items.map(item => item.id);
-  const [id] = ids.splice(from, 1);
-  ids.splice(to, 0, id);
-  await submit("reorder_categories", { ids });
 }
 
 /** 放弃尚未提交的编辑或删除确认。 */
@@ -74,7 +64,7 @@ function closeEditor() {
 
 <template>
   <p v-if="!desktop">{{ t("inspection.desktop") }}</p>
-  <form v-else-if="draft" @submit.prevent="submit('save_category', { input: draft })">
+  <form v-else-if="draft" @submit.prevent="submit(() => sites.saveCategory(draft!))">
     <label>
       {{ t("categories.name") }}
       <input v-model.trim="draft.name" ref="field" required :disabled="busy" />
@@ -112,7 +102,7 @@ function closeEditor() {
     <p class="break-all">{{ t("categories.removeHint", { name: categoryName(removing) }) }}</p>
     <div class="mt-4 flex justify-end gap-2">
       <Button variant="ghost" :disabled="busy" @click="closeEditor">{{ t("dialogs.cancel") }}</Button>
-      <Button variant="destructive" :disabled="busy" @click="submit('remove_category', { id: removing.id })">
+      <Button variant="destructive" :disabled="busy" @click="submit(() => sites.removeCategory(removing!.id))">
         {{ t("categories.remove") }}
       </Button>
     </div>
@@ -120,7 +110,7 @@ function closeEditor() {
   <template v-else>
     <ul class="category-list">
       <li
-        v-for="(item, index) in items" :key="item.id" :data-order="index"
+        v-for="(item, index) in sites.categories" :key="item.id" :data-order="index"
         :class="{ moving: moving === index, target: target === index }" :style="{ translate: offset && moving === index ? offset : '' }"
         @pointerdown="!busy && begin($event, index)" @keydown.alt.up.prevent="move(index, index - 1)"
         @keydown.alt.down.prevent="move(index, index + 1)"
@@ -134,7 +124,7 @@ function closeEditor() {
         ><ChevronUp /></Button>
         <Button
           variant="ghost" size="icon" :aria-label="t('categories.down') + ' · ' + categoryName(item)"
-          :disabled="busy || index === items.length - 1" @click="move(index, index + 1)"
+          :disabled="busy || index === sites.categories.length - 1" @click="move(index, index + 1)"
         ><ChevronDown /></Button>
         <Button
           variant="ghost" size="icon" :aria-label="t('categories.edit') + ' · ' + categoryName(item)"

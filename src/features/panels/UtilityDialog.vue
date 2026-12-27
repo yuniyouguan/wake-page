@@ -9,14 +9,11 @@ import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import CategoryManager from "@/features/categories/CategoryManager.vue";
-import ApplicationLogs from "@/features/diagnostics/ApplicationLogs.vue";
-import { useSitesStore } from "@/features/sites/store";
+import ApplicationLogs from "@/features/logs/ApplicationLogs.vue";
 import { useSitePanelsStore } from "@/stores/sitePanels";
 
 /** 弹窗和抽屉之间互斥。 */
 const panels = useSitePanelsStore();
-/** 分类管理只接收分类记录，变更后由组合层重新加载。 */
-const sites = useSitesStore();
 /** 界面文案。 */
 const { t } = useI18n();
 /** 退场时保留最后的内容。 */
@@ -34,7 +31,7 @@ const panel = computed<typeof panels.utility>(previous => panels.utility ?? prev
             <DialogDescription class="mb-4">
               {{ t(panel === "categories" ? "categories.hint" : "logs.description") }}
             </DialogDescription>
-            <CategoryManager v-if="panel === 'categories'" :items="sites.categories" @saved="sites.reload" />
+            <CategoryManager v-if="panel === 'categories'" />
             <ApplicationLogs v-else />
           </ScrollArea>
           <DialogClose as-child>

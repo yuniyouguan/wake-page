@@ -9,7 +9,7 @@ import type { Site, Snapshot } from "@/features/sites/types";
 import { trafficTotals } from "@/features/statistics/metrics";
 import { useSitePanelsStore } from "@/stores/sitePanels";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), isTauri: () => false }));
 
 /** 独立替换 IPC 边界，测试不会加载开发时的预设网站。 */
 const call = vi.mocked(invoke);
@@ -53,9 +53,20 @@ it("收藏按可见顺序提交，重读新快照后沿用同一网站 ID，写�
   await sites.moveFavorite(0, 1);
   expect(call).toHaveBeenCalledWith("save_favorites", { ids: ["b", "a"] });
   expect(sites.favorites[0]).toBe(sites.byId.get("b"));
-  call.mockRejectedValueOnce({ code: "DATABASE_ERROR" }).mockResolvedValueOnce(reversed);
+  call.mockRejectedValueOnce({ code: "DATABASE_ERROR" });
   await sites.toggleFavorite("b");
   expect(sites.favorites.map(site => site.id)).toEqual(["b", "a"]);
+});
+
+it("收藏后立即删除同一网站，合并后的快照不会让下次收藏携带已移除的 ID", async () => {
+  const sites = useSitesStore();
+  call.mockResolvedValueOnce({ sites: [record("a"), record("b")], categories: [] });
+  await sites.reload();
+  call.mockResolvedValueOnce(undefined).mockResolvedValueOnce({ sites: [record("b")], categories: [] });
+  await sites.toggleFavorite("a");
+  call.mockResolvedValueOnce(undefined).mockResolvedValueOnce({ sites: [record("b", 0)], categories: [] });
+  await sites.toggleFavorite("b");
+  expect(call).toHaveBeenCalledWith("save_favorites", { ids: ["b"] });
 });
 
 it("旧快照较晚返回也不会覆盖来自 MCP 的最新状态", async () => {
@@ -72,19 +83,32 @@ it("旧快照较晚返回也不会覆盖来自 MCP 的最新状态", async () =>
   expect(sites.recent).toEqual([current]);
 });
 
+it("卡片和详情只共享同版本的在途读取，新封面和失败重试不复用旧请求", async () => {
+  const sites = useSitesStore();
+  const cover = { id: "a", cover: 1 };
+  call.mockResolvedValueOnce(new ArrayBuffer(1)).mockResolvedValueOnce(new ArrayBuffer(2));
+  const [card, drawer, updated] = await Promise.all([
+    sites.readCover(cover), sites.readCover(cover), sites.readCover({ ...cover, cover: 2 }),
+  ]);
+  expect(call).toHaveBeenCalledTimes(2);
+  expect(card).toBe(drawer);
+  expect(updated?.size).toBe(2);
+  call.mockRejectedValueOnce({ code: "COVER_FAILED" }).mockResolvedValueOnce(new ArrayBuffer(1));
+  await expect(sites.readCover(cover)).rejects.toMatchObject({ code: "COVER_FAILED" });
+  expect((await sites.readCover(cover))?.size).toBe(1);
+});
+
 it("预览不启动，连续点击打开只提交一次，打开失败后仍按原生快照显示运行中", async () => {
   const panels = useSitePanelsStore();
   const runtime = useRuntimeStore();
   panels.preview("a");
   expect(call).not.toHaveBeenCalled();
   const site = { ...record("a"), status: "running" };
-  call.mockRejectedValueOnce({ code: "OPEN_FAILED" });
+  // 未建立事件订阅时，以打开失败后主动读取的快照为准。
+  call.mockRejectedValueOnce({ code: "OPEN_FAILED" }).mockResolvedValueOnce({ sites: [site], categories: [] });
   await Promise.all([runtime.control("a", "open"), runtime.control("a", "open")]);
-  expect(call).toHaveBeenCalledTimes(1);
+  expect(call.mock.calls.map(([name]) => name)).toEqual(["control_site", "library_snapshot"]);
   expect(call).toHaveBeenCalledWith("control_site", { id: "a", action: "open" });
-  // 收到就绪事件后读取的快照与浏览器操作结果相互独立。
-  call.mockResolvedValueOnce({ sites: [site], categories: [] });
-  await useSitesStore().reload();
   expect(useSitesStore().running[0].id).toBe("a");
   expect(useSitesStore().recent).toHaveLength(0);
 });

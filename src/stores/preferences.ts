@@ -1,7 +1,9 @@
-import { usePreferredDark } from "@vueuse/core";
+import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
+import { useAsyncState, usePreferredDark } from "@vueuse/core";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import type { Locale } from "@/i18n";
+import { desktop } from "@/lib/desktop";
 
 /** 本机保存用户语言偏好的键名。 */
 const localeKey = "wakepage.locale";
@@ -35,6 +37,21 @@ export const usePreferencesStore = defineStore("preferences", () => {
   const systemDark = usePreferredDark();
   /** 页面和标题栏显示相同的实际主题。 */
   const theme = computed<Theme>(() => selectedTheme.value ?? (systemDark.value ? "dark" : "light"));
+  /** 只有 Windows 桌面端提供登录启动项。 */
+  const supportsStartup = desktop && import.meta.env.WINDOWS;
+  /** 系统启动项是唯一数据源，写入后再读取生效值，失败保留上次结果。 */
+  const { state: autostart, isLoading: syncingStartup, error: startupError, executeImmediate: readStartup } = useAsyncState(
+    async (enabled?: boolean) => {
+      if (enabled !== undefined) await (enabled ? enable() : disable());
+      return isEnabled();
+    },
+    false, { immediate: false, resetOnExecute: false },
+  );
+
+  /** 聚焦和手动重试只读取，不在系统仍写入时发起第二次请求。 */
+  function syncStartup(enabled?: boolean) {
+    if (supportsStartup && !syncingStartup.value) return readStartup(enabled);
+  }
 
   /** 切换界面语言并保留选择，供下次启动时使用。 */
   function setLocale(value: Locale) {
@@ -49,5 +66,8 @@ export const usePreferencesStore = defineStore("preferences", () => {
     else localStorage.setItem(themeKey, value);
   }
 
-  return { locale, selectedTheme, theme, setLocale, setTheme };
+  return {
+    locale, selectedTheme, theme, setLocale, setTheme,
+    supportsStartup, autostart, syncingStartup, startupError, syncStartup,
+  };
 });

@@ -22,6 +22,14 @@ export interface Category {
   icon: keyof typeof categoryIcons;
 }
 
+/** 只提交可编辑字段，新建时由原生端生成 ID。 */
+export type CategoryDraft = Pick<Category, "icon" | "color"> & {
+  /** 编辑时保留原分类标识。 */
+  id?: string;
+  /** 内置分类编辑时以当前语言的显示名为初值。 */
+  name: string;
+};
+
 /** 未分类保留空外键，不能被编辑或删除。 */
 export const uncategorized: Category = {
   id: "other", builtinKey: "other", name: null, icon: "globe", color: "blue",

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 /** @file 网站事件和应用日志共用查看器。只导出当前筛选结果，清理前说明实际范围。 */
-import { invoke } from "@tauri-apps/api/core";
 import { Check, ChevronDown, Download, Pause, Play, Search, Trash2 } from "@lucide/vue";
 import { DropdownMenuItem } from "reka-ui";
 import { computed, ref, useTemplateRef, watchPostEffect } from "vue";
@@ -8,7 +7,7 @@ import { useI18n } from "vue-i18n";
 import AppMenu from "@/components/common/AppMenu.vue";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { explain } from "@/lib/issues";
+import { useLogsStore } from "@/features/logs/store";
 import { useNoticeStore } from "@/stores/notice";
 
 /** 行内容由各模块提供，这里不访问数据库或文件目录。 */
@@ -26,6 +25,8 @@ const props = defineProps<{
 defineEmits<{ retry: [] }>();
 /** 当前语言。 */
 const { t } = useI18n();
+/** 两类记录共用导出流程，清理由当前查询决定范围。 */
+const logs = useLogsStore();
 /** 导出完成后给出反馈。 */
 const notice = useNoticeStore();
 /** 仅过滤可见文本。 */
@@ -60,13 +61,13 @@ async function run(action: "export" | "clear") {
   try {
     if (action === "export") {
       const lines = matches.value.map(line => line.text);
-      if (await invoke<boolean>("export_log", { lines })) notice.show(t("logs.exported"));
+      if (await logs.exportLog(lines)) notice.show(t("logs.exported"));
     } else {
       await props.clear();
       confirm.value = false;
     }
   } catch (cause) {
-    notice.show(explain(cause), true);
+    notice.report(cause);
   } finally {
     waiting.value = false;
   }

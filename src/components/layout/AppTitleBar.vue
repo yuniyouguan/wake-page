@@ -11,12 +11,6 @@ import { Button } from "@/components/ui/button";
 import SkillInstallButton from "@/features/skill/SkillInstallButton.vue";
 import { useSitePanelsStore } from "@/stores/sitePanels";
 
-/** 原生托盘状态用于同步关闭按钮的实际行为。 */
-defineProps<{
-  /** 托盘创建成功后，关闭改为收起窗口。 */
-  trayReady: boolean;
-}>();
-
 /** 标题栏翻译和偏好。 */
 const { t } = useI18n();
 /** 打开共享的网站搜索窗口。 */
@@ -57,7 +51,7 @@ const navigation = { home: LayoutGrid, sites: Copy };
         </RouterLink>
       </Button>
       <Separator orientation="vertical" decorative class="caption-divider" />
-      <WindowControls :tray-ready="trayReady" />
+      <WindowControls />
     </div>
   </header>
 </template>

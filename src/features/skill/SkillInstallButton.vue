@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /** @file 标题栏一键安装或更新用户级 Skill，首次使用时在原位引导，不遮挡工作台。 */
 import { Check, CircleAlert, CircleArrowUp, Copy, LoaderCircle, Puzzle, X } from "@lucide/vue";
+import { storeToRefs } from "pinia";
 import { PopoverArrow, PopoverClose, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka-ui";
-import { computed } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { useCopyText } from "@/composables/useCopyText";
-import { useSkillInstallation } from "@/features/skill/useSkillInstallation";
+import { useSkillStore } from "@/features/skill/store";
 import { desktop } from "@/lib/desktop";
 
 /** 标题栏只保留一个入口，窄窗口通过图标区分安装、更新和已安装。 */
@@ -17,7 +18,11 @@ const actions = {
   unreadable: { icon: CircleAlert, label: "skill.check" },
 } as const;
 /** 版本检测、引导和按钮交互复用同一份安装状态。 */
-const { status, busy, open, installed, issue, setOpen, install } = useSkillInstallation();
+const skill = useSkillStore();
+/** 安装进度与版本由 Store 同步，浮层只在本组件中展开。 */
+const { status, busy, installed, issue } = storeToRefs(skill);
+/** 首次引导、结果提示和用法复用同一浮层。 */
+const open = ref(false);
 /** 文案随桌面语言切换。 */
 const { t } = useI18n();
 /** 显示与复制共用当前语言的完整示例，保留开头的 $wakepage。 */
@@ -26,6 +31,24 @@ const sample = computed(() => t("skill.sample"));
 const { label: copyLabel, copy } = useCopyText("skill.copySample");
 /** 窄窗口隐藏文字后，提示和无障碍名称仍标明当前操作。 */
 const label = computed(() => t(actions[status.value].label));
+
+onMounted(async () => {
+  if (await skill.check()) open.value = true;
+});
+
+/** 安装中保留按钮焦点，主动关闭引导后记住用户选择。 */
+function setOpen(visible: boolean) {
+  if (busy.value) return;
+  open.value = visible;
+  if (!visible) skill.dismissGuide();
+}
+
+/** 已打开用法时让按钮正常收起，安装完成后展示结果和重启提示。 */
+async function install() {
+  if (!desktop || busy.value || (installed.value && open.value && !issue.value)) return;
+  await skill.install();
+  open.value = true;
+}
 </script>
 
 <template>
