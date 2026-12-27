@@ -6,9 +6,14 @@ import vue from "@vitejs/plugin-vue";
 
 /** 通过远程设备调试时由 Tauri 提供开发主机地址。 */
 const host = process.env.TAURI_DEV_HOST;
+/** 优先用 Tauri 的构建目标，单独启动 Vite 时沿用本机平台。 */
+const windows = process.env.TAURI_ENV_PLATFORM
+  ? process.env.TAURI_ENV_PLATFORM === "windows"
+  : process.platform === "win32";
 
 export default defineConfig({
   plugins: [vue(), tailwindcss()],
+  define: { "import.meta.env.WINDOWS": windows },
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

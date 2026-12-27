@@ -54,6 +54,8 @@ export const useSitesStore = defineStore("sites", () => {
   const dialog = ref<SiteDialog>(null);
   /** 当前打开的管理抽屉。 */
   const drawer = ref<Drawer | null>(null);
+  /** 快捷键和托盘都不能覆盖正在编辑的表单或在抽屉上叠加弹窗。 */
+  const canOpenDialog = computed(() => !dialog.value && !drawer.value);
 
   /** 标题栏和网站库按名称或本机地址搜索，每次查询只处理一次关键词。 */
   function search(keyword: string) {
@@ -129,7 +131,7 @@ export const useSitesStore = defineStore("sites", () => {
   }
 
   return {
-    sites, running, favorites, dialog, drawer, search, details, toggleFavorite,
+    sites, running, favorites, dialog, drawer, canOpenDialog, search, details, toggleFavorite,
     add, start, stop, restart, open, remove,
   };
 });

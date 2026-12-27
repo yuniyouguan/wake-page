@@ -16,6 +16,10 @@ export default {
     minimize: "最小化",
     nav: "主导航",
   },
+  tray: {
+    hide: "收起到托盘",
+    quit: "退出",
+  },
   skill: {
     install: "安装全局 Skill",
     update: "更新 Skill",

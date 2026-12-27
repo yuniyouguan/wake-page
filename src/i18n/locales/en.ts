@@ -18,6 +18,10 @@ export default {
     minimize: "Minimize",
     nav: "Navigation",
   },
+  tray: {
+    hide: "Hide to system tray",
+    quit: "Quit",
+  },
   skill: {
     install: "Install global skill",
     update: "Update skill",

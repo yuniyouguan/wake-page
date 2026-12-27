@@ -5,11 +5,22 @@ use tauri::Manager;
 mod mcp;
 mod project;
 mod skill;
+#[cfg(windows)]
+mod tray;
 
 /// 使用项目配置启动 WakePage 的 Tauri 运行时。
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // 单实例插件需要最先注册，后台驻留时再次启动只唤回原窗口。
+    #[cfg(windows)]
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            tray::show_main(app);
+        }))
+        .on_window_event(tray::close_to_tray);
+
+    builder
         .plugin(tauri_plugin_dialog::init())
         .manage(mcp::McpState::default())
         .setup(|app| {
@@ -27,6 +38,8 @@ pub fn run() {
             project::choose_index,
             skill::skill_status,
             skill::install_skill,
+            #[cfg(windows)]
+            tray::sync_tray,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run WakePage");

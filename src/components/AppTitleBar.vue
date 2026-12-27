@@ -82,7 +82,7 @@ async function switchTheme(theme: Theme, event: MouseEvent) {
 useEventListener("keydown", event => {
   if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
   event.preventDefault();
-  if (!sites.dialog && !sites.drawer) sites.dialog = "search";
+  if (sites.canOpenDialog) sites.dialog = "search";
 });
 </script>
 
