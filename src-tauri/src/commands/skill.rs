@@ -19,13 +19,19 @@ pub struct InstallResult {
 /// 启动时只读取文件状态，供标题栏决定是否显示首次使用指引。
 #[tauri::command]
 pub async fn skill_status() -> Result<SkillStatus, &'static str> {
-    Ok(skill::status(&skill::path()?))
+    tokio::task::spawn_blocking(|| Ok(skill::status(&skill::path()?)))
+        .await
+        .unwrap_or(Ok(SkillStatus::Unreadable))
 }
 
 /// 用户点击时安装或更新，只有本机文件正常可用时才重试 MCP。
 #[tauri::command]
 pub async fn install_skill(mcp: tauri::State<'_, McpState>) -> Result<InstallResult, &'static str> {
-    let status = skill::install(&skill::path()?).map_err(|_| "SKILL_WRITE_FAILED")?;
+    let status = tokio::task::spawn_blocking(|| {
+        skill::install(&skill::path()?).map_err(|_| "SKILL_WRITE_FAILED")
+    })
+    .await
+    .map_err(|_| "SKILL_WRITE_FAILED")??;
     let mcp_error = if status == SkillStatus::Installed {
         mcp.ensure_running().await.err()
     } else {

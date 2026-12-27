@@ -62,6 +62,7 @@ impl Server {
             axum::serve(listener, router)
                 .with_graceful_shutdown(stop)
                 .await
+                .inspect_err(|error| log::warn!("本机 MCP 监听异常结束 {:?}", error.kind()))
         });
         Ok(Self {
             _shutdown: shutdown.drop_guard(),
@@ -87,7 +88,9 @@ impl McpState {
                 .await
                 .is_err()
             {
+                log::warn!("本机 MCP 关停超时，终止监听任务");
                 server.task.abort();
+                let _ = server.task.await;
             }
         }
     }

@@ -1,5 +1,6 @@
 //! 桌面与 MCP 共享的业务错误。外部只返回稳定代码和无敏感信息的恢复建议。
 
+use sea_orm::{DbErr, RuntimeErr, SqlxError};
 use serde::Serialize;
 
 /// 供桌面端翻译和外部工具判断的业务错误。
@@ -19,12 +20,28 @@ impl Issue {
     pub const fn new(code: &'static str, message: &'static str) -> Self {
         Self { code, message }
     }
+
+    /// 仅记录数据库阶段和驱动的结构化错误，禁止记录原始 SQL、参数和用户目录。
+    pub fn database(phase: &str, error: DbErr) -> Self {
+        let detail = match &error {
+            DbErr::Conn(RuntimeErr::SqlxError(e))
+            | DbErr::Exec(RuntimeErr::SqlxError(e))
+            | DbErr::Query(RuntimeErr::SqlxError(e)) => match e.as_ref() {
+                SqlxError::Database(driver) => driver.code().map(|code| format!(" SQLite {code}")),
+                SqlxError::Io(io) => Some(format!(" I/O {:?}", io.kind())),
+                _ => None,
+            },
+            DbErr::ConnectionAcquire(reason) => Some(format!(" {reason:?}")),
+            _ => None,
+        };
+        log::error!("网站库{phase}失败{}", detail.unwrap_or_default());
+        DATABASE
+    }
 }
 
-/// 仅记录故障类别，不直接打印可能包含路径和用户数据的 SQL 参数。
-impl From<sea_orm::DbErr> for Issue {
-    fn from(error: sea_orm::DbErr) -> Self {
-        use sea_orm::DbErr;
+/// 常规读写按 SeaORM 的失败阶段归类，客户端始终使用同一个业务错误码。
+impl From<DbErr> for Issue {
+    fn from(error: DbErr) -> Self {
         let phase = match error {
             DbErr::Conn(_) | DbErr::ConnectionAcquire(_) => "建立连接",
             DbErr::Migration(_) => "迁移",
@@ -32,11 +49,9 @@ impl From<sea_orm::DbErr> for Issue {
             DbErr::Query(_) => "查询",
             DbErr::Type(_) | DbErr::Json(_) => "解析数据",
             DbErr::RecordNotFound(_) => "定位记录",
-            DbErr::Custom(_) => "创建数据目录",
             _ => "处理数据",
         };
-        log::error!("网站库{phase}失败");
-        DATABASE
+        Self::database(phase, error)
     }
 }
 

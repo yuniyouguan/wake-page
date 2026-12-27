@@ -32,6 +32,8 @@ struct Root {
     site: Site,
     /// 统计缓冲，流量突增时不阻塞网页响应。
     visits: mpsc::Sender<(String, String)>,
+    /// 仅升级当天可能有旧统计，跨日后自动使用稳定分组。
+    legacy_day: Option<String>,
     /// 统计溢出时通知客户端。
     changes: Signals,
 }
@@ -78,7 +80,14 @@ async fn serve(State(root): State<Arc<Root>>, req: Request) -> Response {
     let visit = file
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
-        .then(|| statistics::visitor(req.method(), req.headers(), &site.id))
+        .then(|| {
+            statistics::visitor(
+                req.method(),
+                req.headers(),
+                &site.id,
+                root.legacy_day.as_deref(),
+            )
+        })
         .flatten();
     let Ok(response) = ServeFile::new(file).try_call(req).await else {
         return StatusCode::NOT_FOUND.into_response();
@@ -95,6 +104,7 @@ async fn serve(State(root): State<Arc<Root>>, req: Request) -> Response {
         && let Some(visit) = visit
         && root.visits.try_send(visit).is_err()
     {
+        log::warn!("访问统计未能入队，部分访问未记录");
         root.changes.send(Change::StorageWarning);
     }
     response
@@ -108,9 +118,17 @@ pub struct Server {
     task: JoinHandle<()>,
     /// 消费已接受的统计，关停时排空。
     recorder: JoinHandle<()>,
+    /// 手动停止时通知界面，应用退出后仍保留独立诊断。
+    changes: Signals,
 }
 
 impl Server {
+    /// 测试时只中断监听任务，走真实的意外退出通知和统计收尾流程。
+    #[cfg(test)]
+    pub fn interrupt_listener(&self) {
+        self.task.abort();
+    }
+
     /// 返回意外退出通知，正常取消不会作为故障报告。
     pub async fn start(
         site: &Site,
@@ -129,6 +147,7 @@ impl Server {
             })?;
         let (visits, mut pending) = mpsc::channel(512);
         let id = site.id.clone();
+        let legacy_day = statistics::legacy_day(&db, &id).await.unwrap_or_default();
         let updates = changes.clone();
         let recorder = tokio::spawn(async move {
             while let Some((day, key)) = pending.recv().await {
@@ -144,7 +163,8 @@ impl Server {
             .with_state(Arc::new(Root {
                 site: site.clone(),
                 visits,
-                changes,
+                legacy_day,
+                changes: changes.clone(),
             }));
         let (exited, rx) = oneshot::channel();
         let shutdown = cancel.clone();
@@ -160,6 +180,7 @@ impl Server {
             cancel,
             task,
             recorder,
+            changes,
         };
         let probe = async {
             let client = reqwest::Client::builder()
@@ -187,16 +208,29 @@ impl Server {
         Ok((server, rx))
     }
 
-    /// 即使浏览器保留空闲连接，停止也要有明确的等待上限。
+    /// 先停止接收请求，再等待统计队列耗尽。数据库等锁不受浏览器连接时限影响。
     pub async fn stop(&mut self) {
         self.cancel.cancel();
-        for task in [&mut self.task, &mut self.recorder] {
-            if timeout(Duration::from_secs(2), &mut *task).await.is_err() {
-                task.abort();
-                let _ = task.await;
-            }
+        finish(&mut self.task, Duration::from_secs(2), "停止静态监听").await;
+        let drain = crate::db::BUSY_TIMEOUT + Duration::from_secs(1);
+        if !finish(&mut self.recorder, drain, "排空访问统计").await {
+            self.changes.send(Change::StorageWarning);
         }
     }
+}
+
+/// 超时后等待任务实际释放资源。只有统计任务未完成时才提示写入缺失。
+async fn finish(task: &mut JoinHandle<()>, limit: Duration, phase: &str) -> bool {
+    match timeout(limit, &mut *task).await {
+        Ok(Ok(())) => return true,
+        Ok(Err(_)) => log::warn!("{phase}任务异常结束"),
+        Err(_) => {
+            log::warn!("{phase}超时，终止未完成任务");
+            task.abort();
+            let _ = task.await;
+        }
+    }
+    false
 }
 
 impl Drop for Server {

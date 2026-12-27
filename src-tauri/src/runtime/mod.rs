@@ -3,7 +3,10 @@
 mod static_http;
 pub use static_http::Server;
 
-use crate::{error::Issue, history::Run};
+use crate::{
+    error::{Issue, MISSING, Result},
+    history::Run,
+};
 use serde::Serialize;
 use std::{
     collections::HashMap,
@@ -82,18 +85,26 @@ impl Slot {
         notify.send(Change::Sites);
     }
 
-    /// 同一运行只允许一个截图任务，不将状态写回已经重启的实例。
-    pub fn set_capture(&self, id: &str, pending: bool, failed: bool) -> bool {
+    /// 在一次状态读取中取得当前运行和地址，相同运行的重复请求复用正在执行的截图。
+    pub fn begin_capture(&self) -> Result<Option<(String, String)>> {
         let mut live = self.state.lock().expect("更新封面任务");
-        if live.status != Status::Running
-            || live.run_id.as_deref() != Some(id)
-            || live.capturing == pending
-        {
-            return false;
+        if live.capturing {
+            return Ok(None);
         }
-        live.capturing = pending;
-        live.cover_failed = failed;
-        true
+        let (Some(run_id), Some(url)) = (&live.run_id, &live.url) else {
+            return Err(Issue::new("NOT_RUNNING", "请先启动网站再刷新封面。"));
+        };
+        let target = (run_id.clone(), url.clone());
+        live.capturing = true;
+        live.cover_failed = false;
+        Ok(Some(target))
+    }
+
+    /// 截图消费者已在实例锁内确认运行 ID，写入结果后才能发出完成通知。
+    pub fn finish_capture(&self, saved: bool) {
+        let mut live = self.state.lock().expect("完成封面任务");
+        live.capturing = false;
+        live.cover_failed = !saved;
     }
 
     /// 注册或移除当前的启动取消信号。
@@ -114,14 +125,26 @@ impl Slot {
 pub struct Registry(Mutex<HashMap<String, Arc<Slot>>>);
 
 impl Registry {
-    /// 仅为已确认存在的站点分配运行控制对象。
-    pub fn slot(&self, id: &str) -> Arc<Slot> {
+    /// 仅在装载网站库和导入成功后分配，重复导入保留已有实例。
+    pub fn register(&self, id: String) {
+        self.0.lock().expect("登记运行实例").entry(id).or_default();
+    }
+
+    /// 查询和迟到的任务不会为已移除的网站重建运行对象。
+    pub fn slot(&self, id: &str) -> Result<Arc<Slot>> {
         self.0
             .lock()
             .expect("获取站点运行实例")
-            .entry(id.to_owned())
-            .or_default()
-            .clone()
+            .get(id)
+            .cloned()
+            .ok_or(MISSING)
+    }
+
+    /// 操作返回前网站可能已被移除，此时没有运行中的实例。
+    pub fn snapshot(&self, id: &str) -> Live {
+        self.slot(id)
+            .map(|slot| slot.snapshot())
+            .unwrap_or_default()
     }
 
     /// 网站移除后释放控制对象。
@@ -176,12 +199,12 @@ impl Signals {
         self.0.subscribe()
     }
     /// 附属记录的失败不回滚已启动的服务。
-    pub fn recorded(&self, result: crate::error::Result<()>) {
+    pub fn recorded(&self, change: Change, result: Result<()>) {
         if let Err(issue) = result {
-            log::warn!("部分历史或统计未保存 {}", issue.code);
+            log::warn!("附属记录未保存 {change:?} {}", issue.code);
             self.send(Change::StorageWarning);
         } else {
-            self.send(Change::History);
+            self.send(change);
         }
     }
 }

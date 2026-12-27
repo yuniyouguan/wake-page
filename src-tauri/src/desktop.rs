@@ -9,7 +9,26 @@ use crate::{
     runtime::Change,
 };
 use tauri::{App, AppHandle, Emitter, Manager};
-use tokio::sync::{broadcast::error::RecvError, mpsc};
+use tokio::sync::{
+    broadcast::{Receiver, error::RecvError},
+    mpsc,
+};
+
+/// 桌面桥接只传变更种类，实际读取由前端合并。
+async fn forward_changes(mut events: Receiver<Change>, mut emit: impl FnMut(Change)) {
+    loop {
+        match events.recv().await {
+            Ok(event) => emit(event),
+            Err(RecvError::Closed) => break,
+            Err(RecvError::Lagged(skipped)) => {
+                log::warn!("桌面落后 {skipped} 条通知，重新同步网站、统计和运行日志");
+                for kind in [Change::Sites, Change::Traffic, Change::History] {
+                    emit(kind);
+                }
+            }
+        }
+    }
+}
 
 /// 数据库和静态服务初始化之前先启动唤页自身的诊断日志。
 pub fn setup(
@@ -20,6 +39,13 @@ pub fn setup(
     if diagnostics::init(&handle).is_err() {
         eprintln!("无法初始化诊断日志");
     }
+    #[cfg(windows)]
+    if platform::tray::init(&handle).is_err() {
+        log::warn!("无法创建原生托盘，保留主窗口退出入口");
+        if autostart {
+            platform::tray::show_main(&handle);
+        }
+    }
     let (tx, rx) = mpsc::channel(32);
     let library = match app.path().app_local_data_dir() {
         Ok(root) => {
@@ -28,23 +54,18 @@ pub fn setup(
         Err(_) => Err(DATABASE),
     };
     if let Ok(library) = &library {
-        let mut events = library.changes.subscribe();
+        let events = library.changes.subscribe();
         // 先取走上一轮的名单，再允许桌面与 MCP 提交新操作。实际启动在后台执行。
         tauri::async_runtime::block_on(library.begin_session(autostart));
         let desktop = handle.clone();
         let closing = library.closing.clone();
         tauri::async_runtime::spawn(async move {
-            loop {
-                let result = tokio::select! {
-                    _=closing.cancelled()=>break,
-                    result=events.recv()=>result,
-                };
-                let event = match result {
-                    Ok(event) => event,
-                    Err(RecvError::Closed) => break,
-                    Err(RecvError::Lagged(_)) => Change::Sites,
-                };
+            let forward = forward_changes(events, |event| {
                 let _ = desktop.emit_to("main", "library-changed", event);
+            });
+            tokio::select! {
+                _ = closing.cancelled() => {},
+                _ = forward => {},
             }
         });
         let app = handle.clone();
@@ -79,4 +100,28 @@ pub fn shutdown(app: &AppHandle) {
     });
     log::info!("已释放本地服务");
     log::logger().flush();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::Signals;
+
+    /// 订阅端落后时，后续只收到网站变更也要补齐被挤掉的统计和历史。
+    #[tokio::test]
+    async fn lagged_desktop_recovers_every_snapshot() {
+        let signals = Signals::default();
+        let events = signals.subscribe();
+        signals.send(Change::Traffic);
+        signals.send(Change::History);
+        for _ in 0..64 {
+            signals.send(Change::Sites);
+        }
+        drop(signals);
+        let mut forwarded = Vec::new();
+        forward_changes(events, |kind| forwarded.push(kind)).await;
+        assert!(forwarded.iter().any(|kind| matches!(kind, Change::Sites)));
+        assert!(forwarded.iter().any(|kind| matches!(kind, Change::Traffic)));
+        assert!(forwarded.iter().any(|kind| matches!(kind, Change::History)));
+    }
 }

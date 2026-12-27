@@ -3,14 +3,19 @@
 pub mod entity;
 mod migration;
 
-use sea_orm::{ConnectOptions, Database, DatabaseConnection, DbErr};
+use crate::error::{DATABASE, Issue, Result};
+use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 use std::{path::Path, time::Duration};
 
+/// 统计消费者在退出时需要留出一次完整的 SQLite 等锁时间。
+pub const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// 对本地小型网站库串行写入。直接传入文件路径，避免中文、空格和 URL 特殊字符被重新解释。
-pub async fn connect(folder: &Path) -> Result<DatabaseConnection, DbErr> {
-    tokio::fs::create_dir_all(folder)
-        .await
-        .map_err(|_| DbErr::Custom("无法创建数据目录".into()))?;
+pub async fn connect(folder: &Path) -> Result<DatabaseConnection> {
+    tokio::fs::create_dir_all(folder).await.map_err(|error| {
+        log::error!("无法创建数据目录 I/O {:?}", error.kind());
+        DATABASE
+    })?;
     let file = folder.join("wakepage.sqlite3");
     let mut options = ConnectOptions::new("sqlite://wakepage.sqlite3");
     options
@@ -20,9 +25,11 @@ pub async fn connect(folder: &Path) -> Result<DatabaseConnection, DbErr> {
             opts.filename(&file)
                 .create_if_missing(true)
                 .foreign_keys(true)
-                .busy_timeout(Duration::from_secs(5))
+                .busy_timeout(BUSY_TIMEOUT)
         });
     let db = Database::connect(options).await?;
-    migration::apply(&db).await?;
+    migration::apply(&db)
+        .await
+        .map_err(|error| Issue::database("迁移", error))?;
     Ok(db)
 }

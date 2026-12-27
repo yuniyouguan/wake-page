@@ -5,7 +5,10 @@ mod model;
 mod repository;
 
 pub use model::{Category, CategoryDraft, Import, ImportResult, Site, Update};
-pub use repository::{favorites, get, import, list, mark_opened, remove, update};
+pub use repository::{favorites, get, ids, import, list, mark_opened, remove, update};
+
+/// 当前网站唯一对外提供访问的主服务标识。
+pub const MAIN_SERVICE: &str = "main";
 
 #[cfg(test)]
 mod tests;

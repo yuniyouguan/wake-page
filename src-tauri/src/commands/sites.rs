@@ -3,9 +3,9 @@
 use crate::{
     app::{Action, Backend, Operation, Summary},
     catalog::{self, Category, Import, ImportResult, Update},
+    covers,
     error::Result,
     history::{self, Record},
-    runtime::Change,
     statistics::{self, Daily},
 };
 use serde::Serialize;
@@ -15,17 +15,35 @@ use tauri::State;
 #[derive(Serialize)]
 pub struct Snapshot {
     /// 全部网站及实时状态。
-    sites: Vec<Summary>,
+    sites: Vec<SiteCard>,
     /// 自定义与内置分类。
     categories: Vec<Category>,
+}
+
+/// 只有桌面卡片需要显示封面和截图时间。
+#[derive(Serialize)]
+struct SiteCard {
+    /// 桌面和 MCP 共用的配置与运行状态。
+    #[serde(flatten)]
+    summary: Summary,
+    /// 文件修改时间既用于展示，也用于让前端缓存失效。
+    cover: Option<u64>,
 }
 
 /// 查数据库和内存实例，仅返回展示所需的数据。
 #[tauri::command]
 pub async fn library_snapshot(state: State<'_, Backend>) -> Result<Snapshot> {
     let app = state.library()?;
+    let (rows, mut versions) = tokio::join!(app.list(), covers::versions(app.covers.clone()));
+    let sites = rows?
+        .into_iter()
+        .map(|summary| SiteCard {
+            cover: versions.remove(&summary.site.id),
+            summary,
+        })
+        .collect();
     Ok(Snapshot {
-        sites: app.list().await?,
+        sites,
         categories: catalog::categories::list(&app.db).await?,
     })
 }
@@ -51,10 +69,7 @@ pub async fn remove_site(state: State<'_, Backend>, id: String) -> Result<()> {
 /// 拖动和键盘操作共用收藏列表。
 #[tauri::command]
 pub async fn save_favorites(state: State<'_, Backend>, ids: Vec<String>) -> Result<()> {
-    let app = state.library()?;
-    catalog::favorites(&app.db, ids).await?;
-    app.changes.send(Change::Sites);
-    Ok(())
+    state.library()?.save_favorites(ids).await
 }
 
 /// 桌面端可直接等待异步命令，执行中的状态由原生事件推送。
@@ -81,18 +96,13 @@ pub async fn daily_traffic(state: State<'_, Backend>) -> Result<Vec<Daily>> {
 /// 重新截图时保持旧封面直到新文件完整落盘。
 #[tauri::command]
 pub async fn refresh_cover(state: State<'_, Backend>, id: String) -> Result<()> {
-    let app = state.library()?;
-    app.queue_cover(&id, &app.get(&id).await?.live)
+    state.library()?.queue_cover(&id)
 }
 
 /// 验证 ID 属于已登记网站，再返回二进制图像，禁止任意本地路径。
 #[tauri::command]
 pub async fn read_cover(state: State<'_, Backend>, id: String) -> Result<tauri::ipc::Response> {
-    let app = state.library()?;
-    let site = catalog::get(&app.db, &id).await?;
-    let data = tokio::fs::read(app.covers.join(format!("{}.webp", site.id)))
-        .await
-        .map_err(|_| crate::error::Issue::new("COVER_FAILED", "封面暂时不可用。"))?;
+    let data = state.library()?.read_cover(&id).await?;
     Ok(tauri::ipc::Response::new(data))
 }
 
@@ -114,8 +124,5 @@ pub async fn open_site_folder(state: State<'_, Backend>, id: String) -> Result<(
 /// 清理站点的已结束运行，保留当前实例和汇总访问数据。
 #[tauri::command]
 pub async fn clear_site_history(state: State<'_, Backend>, id: String) -> Result<()> {
-    let app = state.library()?;
-    history::clear_finished(&app.db, &id).await?;
-    app.changes.send(Change::History);
-    Ok(())
+    state.library()?.clear_history(&id).await
 }

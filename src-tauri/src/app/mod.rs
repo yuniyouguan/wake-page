@@ -1,5 +1,6 @@
 //! 应用用例组合网站库、服务与历史。桌面和 MCP 都只持有同一个实例。
 
+mod edit;
 mod launch;
 mod operation;
 mod session;
@@ -9,10 +10,10 @@ mod tests;
 pub use operation::{Action, Operation};
 
 use crate::{
-    catalog::{self, Import, ImportResult, Site, Update},
+    catalog::{self, Site},
     db,
-    error::{CANCELLED, Issue, RUNNING, Result},
-    history,
+    error::{Issue, Result},
+    history::{self, End},
     runtime::{Change, Live, Registry, Signals},
     statistics,
 };
@@ -47,8 +48,6 @@ pub struct Summary {
     /// 当前启动进度。
     #[serde(flatten)]
     pub live: Live,
-    /// 可供界面读取的本地封面版本。
-    pub cover: Option<u64>,
 }
 
 /// 截图任务只接受运行模块产生的地址和 ID，外部无法传入任意 URL。
@@ -64,9 +63,9 @@ pub struct Capture {
 /// 同一应用进程拥有一个数据库连接池和一套服务注册表。
 pub struct Library {
     /// 数据库初始化时完成迁移。
-    pub db: DatabaseConnection,
+    pub(crate) db: DatabaseConnection,
     /// 变更广播和降级通知。
-    pub changes: Signals,
+    pub(crate) changes: Signals,
     /// 每站独立的控制对象。
     pub(crate) slots: Registry,
     /// 退出时拒绝新任务。
@@ -89,13 +88,17 @@ impl Library {
         captures: Option<mpsc::Sender<Capture>>,
     ) -> Result<Arc<Self>> {
         let db = db::connect(&root.join("data")).await?;
+        let slots = Registry::default();
+        for id in catalog::ids(&db).await? {
+            slots.register(id);
+        }
         let changes = Signals::default();
-        changes.recorded(history::recover(&db).await);
-        changes.recorded(statistics::prune(&db).await);
+        changes.recorded(Change::History, history::recover(&db).await);
+        changes.recorded(Change::Traffic, statistics::prune(&db).await);
         Ok(Arc::new(Self {
             db,
             changes,
-            slots: Registry::default(),
+            slots,
             closing: CancellationToken::new(),
             operations: Mutex::default(),
             browser,
@@ -104,78 +107,21 @@ impl Library {
         }))
     }
 
-    /// 根据数据库返回的合法 ID 读取缓存版本，删除或手动刷新后会改变。
-    pub async fn summary(&self, site: Site) -> Summary {
-        let live = self.slots.slot(&site.id).snapshot();
-        let cover = tokio::fs::metadata(self.covers.join(format!("{}.webp", site.id)))
-            .await
-            .ok()
-            .and_then(|m| m.modified().ok())
-            .and_then(|d| d.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_millis() as u64);
-        Summary { site, live, cover }
+    /// 运行状态来自进程内的注册表，查询网站本身无需读取封面目录。
+    pub fn summary(&self, site: Site) -> Summary {
+        let live = self.slots.snapshot(&site.id);
+        Summary { site, live }
     }
 
     /// 首次挂载和重新连接时拉取完整快照。
     pub async fn list(&self) -> Result<Vec<Summary>> {
         let rows = catalog::list(&self.db).await?;
-        let mut sites = Vec::with_capacity(rows.len());
-        for site in rows {
-            sites.push(self.summary(site).await);
-        }
-        Ok(sites)
+        Ok(rows.into_iter().map(|site| self.summary(site)).collect())
     }
 
     /// 返回指定网站的最新配置和状态。
     pub async fn get(&self, id: &str) -> Result<Summary> {
-        Ok(self.summary(catalog::get(&self.db, id).await?).await)
-    }
-
-    /// 先完成数据库提交，再通知桌面。重复导入不覆盖自定义字段。
-    pub async fn import(&self, input: Import) -> Result<ImportResult> {
-        if self.closing.is_cancelled() {
-            return Err(CANCELLED);
-        }
-        let saved = catalog::import(&self.db, input).await?;
-        if saved.created {
-            self.changes.send(Change::Sites);
-        }
-        Ok(saved)
-    }
-
-    /// 运行中只修改展示信息。停机重新定位后原封面不再代表当前入口。
-    pub async fn update(&self, draft: Update) -> Result<()> {
-        let id = draft.id.clone();
-        let slot = self.slots.slot(&id);
-        let instance = slot.instance.lock().await;
-        let moved = draft.path.is_some();
-        if instance.is_some() && (moved || draft.port.is_some()) {
-            return Err(RUNNING);
-        }
-        catalog::update(&self.db, draft).await?;
-        if moved {
-            self.clear_cover(&id).await;
-        }
-        if instance.is_none() {
-            slot.publish(Live::default(), &self.changes);
-        } else {
-            self.changes.send(Change::Sites);
-        }
-        Ok(())
-    }
-
-    /// 停止受管服务后仅清理唤页登记及对应缓存，保留用户项目。
-    pub async fn remove(&self, id: &str) -> Result<()> {
-        let slot = self.slots.slot(id);
-        slot.cancel_pending();
-        let mut instance = slot.instance.lock().await;
-        let site = catalog::get(&self.db, id).await?;
-        self.stop(&slot, &mut instance, "STOPPED", None).await;
-        catalog::remove(&self.db, &site.id).await?;
-        self.clear_cover(&site.id).await;
-        self.slots.forget(&site.id);
-        self.changes.send(Change::Sites);
-        Ok(())
+        Ok(self.summary(catalog::get(&self.db, id).await?))
     }
 
     /// 仅处理应用自己的缓存文件。
@@ -188,24 +134,30 @@ impl Library {
     }
 
     /// 封面独立于服务就绪结果，刷新请求也只能针对当前运行实例。
-    pub fn queue_cover(&self, id: &str, live: &Live) -> Result<()> {
-        let (Some(url), Some(run_id)) = (&live.url, &live.run_id) else {
-            return Err(Issue::new("NOT_RUNNING", "请先启动网站再刷新封面。"));
-        };
+    pub fn queue_cover(&self, id: &str) -> Result<()> {
+        let slot = self.slots.slot(id)?;
         let permit = self
             .captures
             .as_ref()
             .and_then(|tx| tx.try_reserve().ok())
             .ok_or(Issue::new("COVER_FAILED", "封面暂时无法生成，请稍后重试。"))?;
-        if self.slots.slot(id).set_capture(run_id, true, false) {
+        if let Some((run_id, url)) = slot.begin_capture()? {
             permit.send(Capture {
                 site_id: id.to_owned(),
-                run_id: run_id.clone(),
-                url: url.clone(),
+                run_id,
+                url,
             });
             self.changes.send(Change::Cover);
         }
         Ok(())
+    }
+
+    /// 只有已登记的内部 ID 能用作缓存文件名，不接受用户传入的任意文件路径。
+    pub async fn read_cover(&self, id: &str) -> Result<Vec<u8>> {
+        self.slots.slot(id)?;
+        tokio::fs::read(self.covers.join(format!("{id}.webp")))
+            .await
+            .map_err(|_| Issue::new("COVER_FAILED", "封面暂时不可用。"))
     }
 
     /// 退出与隐藏窗口分开处理。逐个等待实例和统计写入完成。
@@ -214,7 +166,7 @@ impl Library {
         let slots = self.slots.all();
         for slot in slots {
             let mut instance = slot.instance.lock().await;
-            self.stop(&slot, &mut instance, "SHUTDOWN", None).await;
+            self.stop(&slot, &mut instance, End::Shutdown, None).await;
         }
     }
 }

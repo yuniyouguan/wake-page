@@ -65,6 +65,9 @@ pub struct Site {
     pub category: String,
     /// 主服务运行驱动。
     pub driver: String,
+    /// 历史事件使用实际加载的服务标识，当前桌面协议无需额外字段。
+    #[serde(skip)]
+    pub service_key: String,
     /// 主服务端口。
     pub port: u16,
     /// 当前仅支持默认浏览器。
@@ -88,6 +91,7 @@ impl Site {
             scope: main.serve_scope,
             category: row.category_id.unwrap_or_else(|| "other".into()),
             driver: main.driver,
+            service_key: main.service_key,
             port: main.port as u16,
             open_mode: row.open_mode,
             favorite_order: row.favorite_order,

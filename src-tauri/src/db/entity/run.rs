@@ -17,6 +17,8 @@ pub struct Model {
     pub ready_at: Option<i64>,
     /// 退出时间。
     pub ended_at: Option<i64>,
+    /// 下次启动发现中断的时间，只用于历史保留，实际退出时间仍未知。
+    pub interrupted_at: Option<i64>,
     /// 结束原因或启动错误码。
     pub reason: Option<String>,
     /// 当时绑定的目标端口。

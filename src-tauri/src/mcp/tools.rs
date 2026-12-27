@@ -74,7 +74,7 @@ impl WakePage {
     ) -> AppResult<CallToolResult> {
         let app = self.0.library()?;
         let saved = app.import(input).await?;
-        let info = app.summary(saved.site).await;
+        let info = app.summary(saved.site);
         Ok(CallToolResult::structured(json!({
             "outcome": "completed", "siteId": info.site.id, "created": saved.created,
             "name": info.site.name, "port": info.site.port, "status": info.live.status,

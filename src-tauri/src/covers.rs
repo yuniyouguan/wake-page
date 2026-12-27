@@ -2,10 +2,42 @@
 
 use crate::{
     app::{Capture, Library},
+    history::Event,
     runtime::{Change, Status},
 };
-use std::{io::Write, path::Path};
+use std::{
+    collections::HashMap,
+    io::Write,
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
 use tokio::sync::mpsc;
+
+/// 在一次阻塞任务中枚举已有缓存。Windows 目录项已包含时间，无需按网站逐个调度文件查询。
+pub async fn versions(folder: PathBuf) -> HashMap<String, u64> {
+    tokio::task::spawn_blocking(move || {
+        let Ok(files) = std::fs::read_dir(folder) else {
+            return HashMap::new();
+        };
+        files
+            .filter_map(|item| {
+                let entry = item.ok()?;
+                let name = entry.file_name();
+                let id = name.to_str()?.strip_suffix(".webp")?;
+                let time = entry
+                    .metadata()
+                    .ok()?
+                    .modified()
+                    .ok()?
+                    .duration_since(UNIX_EPOCH)
+                    .ok()?;
+                Some((id.to_owned(), time.as_millis() as u64))
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
 
 /// 将固定视口采集的 PNG 等比缩小为 WebP。
 #[cfg(windows)]
@@ -33,7 +65,9 @@ pub async fn process(
     mut jobs: mpsc::Receiver<Capture>,
 ) {
     while let Some(job) = jobs.recv().await {
-        let slot = library.slots.slot(&job.site_id);
+        let Ok(slot) = library.slots.slot(&job.site_id) else {
+            continue;
+        };
         let state = slot.snapshot();
         if state.status != Status::Running || state.run_id.as_ref() != Some(&job.run_id) {
             continue;
@@ -67,16 +101,14 @@ pub async fn process(
             false
         };
         let run = &active.run;
-        slot.set_capture(&run.id, false, !saved);
-        let code = if saved {
-            "COVER_READY"
+        slot.finish_capture(saved);
+        let event = if saved {
+            Event::CoverReady
         } else {
             log::warn!("生成网站封面失败");
-            "COVER_FAILED"
+            Event::CoverFailed
         };
-        library
-            .changes
-            .recorded(run.event(&library.db, None, code, false).await);
+        library.log_event(run, None, event).await;
         library.changes.send(Change::Cover);
     }
 }

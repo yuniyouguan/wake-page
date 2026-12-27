@@ -23,6 +23,18 @@ pub enum Action {
     Restart,
 }
 
+/// 操作结果独立于网站运行状态，序列化值沿用既有 MCP 协议。
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Outcome {
+    /// 等待时间已到，后台继续完成原操作。
+    Pending,
+    /// 本次请求已成功完成。
+    Completed,
+    /// 本次请求未完成，错误说明保存在操作结果中。
+    Failed,
+}
+
 /// 操作可失败而服务仍保持就绪，例如系统未接收打开请求。
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,7 +44,7 @@ pub struct Operation {
     /// 操作对象。
     pub site_id: String,
     /// 完成、等待或失败。
-    pub outcome: &'static str,
+    pub outcome: Outcome,
     /// 操作对应的运行状态。
     pub status: Status,
     /// 本次关联的实际运行。
@@ -56,7 +68,7 @@ impl Library {
         let mut op = Operation {
             site_id: id.to_owned(),
             operation_id: Operation::new_id(),
-            outcome: "pending",
+            outcome: Outcome::Pending,
             status: Status::Preparing,
             run_id: None,
             url: None,
@@ -72,14 +84,14 @@ impl Library {
                 run_id,
                 url,
                 ..
-            } = this.slots.slot(&job.site_id).snapshot();
+            } = this.slots.snapshot(&job.site_id);
             job.status = status;
             job.run_id = run_id;
             job.url = url;
             job.outcome = if result.is_ok() {
-                "completed"
+                Outcome::Completed
             } else {
-                "failed"
+                Outcome::Failed
             };
             job.error = result.err();
             this.remember(&job);
@@ -88,13 +100,13 @@ impl Library {
         match tokio::time::timeout(Duration::from_secs(10), task).await {
             Ok(Ok(done)) => done,
             Ok(Err(_)) => {
-                op.outcome = "failed";
+                op.outcome = Outcome::Failed;
                 op.error = Some(START_FAILED);
                 self.remember(&op);
                 op
             }
             Err(_) => {
-                op.status = self.slots.slot(id).snapshot().status;
+                op.status = self.slots.snapshot(id).status;
                 op
             }
         }
@@ -106,7 +118,7 @@ impl Library {
         ops.retain(|old| old.operation_id != op.operation_id);
         ops.push_back(op.clone());
         if ops.len() > 128
-            && let Some(i) = ops.iter().position(|item| item.outcome != "pending")
+            && let Some(i) = ops.iter().position(|item| item.outcome != Outcome::Pending)
         {
             ops.remove(i);
         }

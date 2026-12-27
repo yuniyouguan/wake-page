@@ -2,7 +2,7 @@
 
 use tauri::{
     AppHandle, Emitter, Manager, Window, WindowEvent,
-    menu::{MenuBuilder, MenuEvent, MenuItemBuilder},
+    menu::{Menu, MenuBuilder, MenuEvent, MenuItemBuilder},
     tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
 };
 
@@ -62,6 +62,12 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     }
 }
 
+/// 静默启动不能依赖 WebView 加载成功。前端同步语言前也可以唤回窗口或退出应用。
+pub fn init(app: &AppHandle) -> tauri::Result<()> {
+    let menu = MenuBuilder::new(app).text("quit", "退出").build()?;
+    set_menu(app, menu)
+}
+
 /// 前端提供当前语言的文案与弹窗可用状态，原生端固定菜单项和退出行为。
 #[tauri::command]
 pub fn sync_tray(
@@ -79,6 +85,11 @@ pub fn sync_tray(
         menu = menu.item(&item);
     }
     let menu = menu.separator().text("quit", quit).build()?;
+    set_menu(&app, menu)
+}
+
+/// 初始化和后续菜单更新共用同一图标，只有首次创建时才注册回调。
+fn set_menu(app: &AppHandle, menu: Menu<tauri::Wry>) -> tauri::Result<()> {
     if let Some(tray) = app.tray_by_id(MAIN) {
         return tray
             .set_menu(Some(menu))
@@ -96,7 +107,6 @@ pub fn sync_tray(
         .show_menu_on_left_click(false)
         .on_tray_icon_event(on_tray_event)
         .on_menu_event(on_menu_event)
-        .build(&app)
-        .inspect_err(|_| log::warn!("创建系统托盘失败"))?;
+        .build(app)?;
     Ok(())
 }

@@ -1,6 +1,6 @@
 //! 登记、重新定位和排序均在本地事务内完成。异步入口检测在获取连接之前进行。
 
-use super::{Import, ImportResult, Site, Update, categories};
+use super::{Import, ImportResult, MAIN_SERVICE, Site, Update, categories};
 use crate::{
     db::entity::{service, site},
     error::{Issue, MISSING, PORT_BUSY, Result},
@@ -9,19 +9,26 @@ use crate::{
 use chrono::Utc;
 use sea_orm::{
     ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
-    IntoActiveModel, QueryFilter, QueryOrder, TransactionTrait, sea_query::Expr,
+    IntoActiveModel, QueryFilter, QueryOrder, QuerySelect, TransactionTrait, sea_query::Expr,
 };
 use std::net::{Ipv4Addr, TcpListener};
 use uuid::Uuid;
 
-/// 当前用户可直接打开的主服务。
-const MAIN: &str = "main";
-
 /// 网站和主服务用同一个内连接读取，单站和列表查询使用相同的关联规则。
 fn sites() -> sea_orm::SelectTwoRequired<service::Entity, site::Entity> {
     service::Entity::find()
-        .filter(service::Column::ServiceKey.eq(MAIN))
+        .filter(service::Column::ServiceKey.eq(MAIN_SERVICE))
         .find_both_related(site::Entity)
+}
+
+/// 初始化运行注册表只需要已登记的网站 ID。
+pub async fn ids(db: &DatabaseConnection) -> Result<Vec<String>> {
+    Ok(site::Entity::find()
+        .select_only()
+        .column(site::Column::Id)
+        .into_tuple()
+        .all(db)
+        .await?)
 }
 
 /// 最近使用排在前面，未打开过的网站按添加时间排序。
@@ -40,7 +47,7 @@ pub async fn list(db: &DatabaseConnection) -> Result<Vec<Site>> {
 
 /// 按网站 ID 解析主服务，运行时无需知道数据库字段布局。
 async fn main_service(db: &impl ConnectionTrait, id: &str) -> Result<service::Model> {
-    service::Entity::find_by_id((id.to_owned(), MAIN.to_owned()))
+    service::Entity::find_by_id((id.to_owned(), MAIN_SERVICE.to_owned()))
         .one(db)
         .await?
         .ok_or(MISSING)
@@ -128,7 +135,7 @@ pub async fn import(db: &DatabaseConnection, input: Import) -> Result<ImportResu
     };
     let main = service::Model {
         site_id: id,
-        service_key: MAIN.into(),
+        service_key: MAIN_SERVICE.into(),
         driver: detected.driver.into(),
         working_dir: ".".into(),
         port: port.into(),
@@ -229,6 +236,13 @@ pub async fn favorites(db: &DatabaseConnection, ids: Vec<String>) -> Result<()> 
 
 /// SQLite 级联清理关联记录，不触碰网站源文件。
 pub async fn remove(db: &DatabaseConnection, id: &str) -> Result<()> {
-    site::Entity::delete_by_id(id.to_owned()).exec(db).await?;
+    if site::Entity::delete_by_id(id.to_owned())
+        .exec(db)
+        .await?
+        .rows_affected
+        == 0
+    {
+        return Err(MISSING);
+    }
     Ok(())
 }

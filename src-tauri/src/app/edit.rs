@@ -1,0 +1,92 @@
+//! 网站、分类、收藏和历史的写入与通知。桌面和 MCP 不再各自安排刷新。
+
+use super::Library;
+use crate::{
+    catalog::{self, CategoryDraft, Import, ImportResult, Update, categories},
+    error::{CANCELLED, RUNNING, Result},
+    history::{self, End},
+    runtime::{Change, Live},
+};
+
+impl Library {
+    /// 先完成数据库提交，再通知桌面。重复导入不覆盖自定义字段。
+    pub async fn import(&self, input: Import) -> Result<ImportResult> {
+        if self.closing.is_cancelled() {
+            return Err(CANCELLED);
+        }
+        let saved = catalog::import(&self.db, input).await?;
+        if saved.created {
+            self.slots.register(saved.site.id.clone());
+            self.changes.send(Change::Sites);
+        }
+        Ok(saved)
+    }
+
+    /// 运行中只修改展示信息。停机重新定位后原封面不再代表当前入口。
+    pub async fn update(&self, draft: Update) -> Result<()> {
+        let id = draft.id.clone();
+        let slot = self.slots.slot(&id)?;
+        let instance = slot.instance.lock().await;
+        let moved = draft.path.is_some();
+        let launch_changed = moved || draft.port.is_some();
+        if launch_changed && instance.is_some() {
+            return Err(RUNNING);
+        }
+        catalog::update(&self.db, draft).await?;
+        if moved {
+            self.clear_cover(&id).await;
+        }
+        // 只修改展示信息时，原来的故障及其运行 ID 仍有效。
+        if launch_changed {
+            slot.publish(Live::default(), &self.changes);
+        } else {
+            self.changes.send(Change::Sites);
+        }
+        Ok(())
+    }
+
+    /// 停止受管服务后仅清理唤页登记及对应缓存，保留用户项目。
+    pub async fn remove(&self, id: &str) -> Result<()> {
+        let slot = self.slots.slot(id)?;
+        slot.cancel_pending();
+        let mut instance = slot.instance.lock().await;
+        self.stop(&slot, &mut instance, End::Stopped, None).await;
+        catalog::remove(&self.db, id).await?;
+        self.slots.forget(id);
+        self.clear_cover(id).await;
+        self.changes.send(Change::Sites);
+        Ok(())
+    }
+
+    /// 分类及收藏都会影响网站快照，仅在事务提交后通知。
+    fn catalog_changed(&self, write: Result<()>) -> Result<()> {
+        write.inspect(|_| self.changes.send(Change::Sites))
+    }
+
+    /// 新建或编辑一个自定义分类。
+    pub async fn save_category(&self, input: CategoryDraft) -> Result<()> {
+        self.catalog_changed(categories::save(&self.db, input).await)
+    }
+
+    /// 保存完整的分类顺序。
+    pub async fn reorder_categories(&self, ids: Vec<String>) -> Result<()> {
+        self.catalog_changed(categories::reorder(&self.db, ids).await)
+    }
+
+    /// 被移除分类中的网站随事务一起变为未分类。
+    pub async fn remove_category(&self, id: String) -> Result<()> {
+        self.catalog_changed(categories::remove(&self.db, id).await)
+    }
+
+    /// 收藏变更和拖动排序共用同一份顺序。
+    pub async fn save_favorites(&self, ids: Vec<String>) -> Result<()> {
+        self.catalog_changed(catalog::favorites(&self.db, ids).await)
+    }
+
+    /// 用户主动清理时需要知道失败结果，不能当作后台日志降级处理。
+    pub async fn clear_history(&self, id: &str) -> Result<()> {
+        history::clear_finished(&self.db, id).await?;
+        self.changes.send(Change::History);
+        Ok(())
+    }
+}

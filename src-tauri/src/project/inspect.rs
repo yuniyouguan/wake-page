@@ -108,7 +108,7 @@ pub(super) fn from_path(path: &Path, entry: Option<&str>) -> Result<Project, Iss
     Ok(Project {
         root,
         scope,
-        driver: "static",
+        driver: super::STATIC_DRIVER,
         entry: relative.replace('\\', "/"),
         name: manifest
             .name

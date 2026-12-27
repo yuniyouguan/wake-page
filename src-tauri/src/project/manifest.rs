@@ -50,7 +50,7 @@ pub fn read(root: &Path) -> Result<Manifest> {
         || config
             .runtime
             .as_ref()
-            .is_some_and(|r| r.r#type != "static")
+            .is_some_and(|r| r.r#type != super::STATIC_DRIVER)
     {
         return Err(INVALID);
     }

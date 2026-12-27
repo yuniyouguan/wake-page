@@ -1,7 +1,7 @@
 //! Windows 登录时恢复上次在运行的网站，不启动浏览器或重放用户的打开操作。
 
 use super::{Action, Library, Operation};
-use crate::{db::entity::resume, runtime::Change};
+use crate::{db::entity::resume, error::Issue, runtime::Change};
 use sea_orm::{ActiveValue::Set, EntityTrait};
 use std::sync::Arc;
 
@@ -11,8 +11,9 @@ impl Library {
         let Ok(previous) = resume::Entity::delete_many()
             .exec_with_returning(&self.db)
             .await
+            .map_err(|error| Issue::database("读取登录恢复名单", error))
         else {
-            log::warn!("无法读取上次运行的网站");
+            self.changes.send(Change::StorageWarning);
             return;
         };
         if !autostart {
@@ -39,15 +40,15 @@ impl Library {
             })
             .exec_without_returning(&self.db)
             .await
-            .is_ok()
+            .map(|_| ())
         } else {
             resume::Entity::delete_by_id(id)
                 .exec(&self.db)
                 .await
-                .is_ok()
+                .map(|_| ())
         };
-        if !saved {
-            log::warn!("无法保存登录恢复名单");
+        if let Err(error) = saved {
+            Issue::database("保存登录恢复名单", error);
             self.changes.send(Change::StorageWarning);
         }
     }
