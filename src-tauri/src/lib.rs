@@ -2,6 +2,7 @@
 
 use tauri::Manager;
 
+mod commands;
 mod mcp;
 mod project;
 mod skill;
@@ -34,10 +35,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            project::inspect_project,
-            project::choose_index,
-            skill::skill_status,
-            skill::install_skill,
+            commands::project::inspect_project,
+            commands::project::choose_index,
+            commands::skill::skill_status,
+            commands::skill::install_skill,
             #[cfg(windows)]
             tray::sync_tray,
         ])

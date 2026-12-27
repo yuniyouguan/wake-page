@@ -6,13 +6,14 @@ import { DropdownMenuItem, RadioGroupItem, RadioGroupRoot, Separator } from "rek
 import { computed, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
-import AddSiteButton from "@/components/AddSiteButton.vue";
-import AppMenu from "@/components/AppMenu.vue";
-import SelectionPill from "@/components/SelectionPill.vue";
-import SiteEntry from "@/components/SiteEntry.vue";
-import { useSiteCapacity } from "@/composables/useSiteCapacity";
-import { categories, type Site } from "@/lib/siteExamples";
-import { siteName, useSitesStore } from "@/stores/sites";
+import AppMenu from "@/components/common/AppMenu.vue";
+import SelectionPill from "@/components/common/SelectionPill.vue";
+import AddSiteButton from "@/features/sites/components/AddSiteButton.vue";
+import SiteEntry from "@/features/sites/components/SiteEntry.vue";
+import { useSiteCapacity } from "@/features/sites/composables/useSiteCapacity";
+import { siteName } from "@/features/sites/format";
+import { useSitesStore } from "@/features/sites/store";
+import { categories, type Site } from "@/features/sites/types";
 
 /** 网站名称的排序规则使用当前语言。 */
 const { t, locale } = useI18n();
@@ -21,13 +22,15 @@ const sites = useSitesStore();
 /** 工作台的统计卡可传入单站点范围和运行状态。 */
 const route = useRoute();
 /** 从工作台进入时按标识精确定位，输入查询后改为模糊匹配。 */
-const scope = ref(sites.sites.find(site => site.id === route.query.site));
+const scopeId = ref(typeof route.query.site === "string" ? route.query.site : undefined);
+/** 刷新同一网站的数据后，筛选范围仍指向最新记录。 */
+const scope = computed(() => scopeId.value ? sites.byId.get(scopeId.value) : undefined);
 /** 管理页就地搜索，不影响全局快捷启动弹窗。 */
 const keyword = ref("");
 /** 单站点名称跟随重命名或语言切换。 */
 const search = computed({
   get: () => scope.value ? siteName(scope.value) : keyword.value,
-  set: (query: string) => { scope.value = undefined; keyword.value = query; },
+  set: (query: string) => { scopeId.value = undefined; keyword.value = query; },
 });
 /** “全部分类”只用于筛选，不能作为网站的实际分类。 */
 const categoryOptions = ["all", ...categories] as const;
@@ -97,9 +100,9 @@ function resetFilters() {
 }
 
 watch([filter, order, category, search], () => { page.value = 1; });
-watch(() => sites.sites.length, (count, previous) => {
+watch(() => sites.items.length, (count, previous) => {
   if (count < previous) {
-    if (scope.value && !sites.sites.includes(scope.value)) search.value = "";
+    if (scopeId.value && !scope.value) search.value = "";
     return;
   }
   resetFilters();
@@ -111,7 +114,7 @@ watch(page, () => heading.value?.scrollIntoView({ block: "start" }), { flush: "p
 
 <template>
   <div ref="heading" class="page-heading">
-    <h1>{{ t("nav.sites") }} <span class="section-count">{{ sites.sites.length }}</span></h1>
+    <h1>{{ t("nav.sites") }} <span class="section-count">{{ sites.items.length }}</span></h1>
     <div class="library-search">
       <Search aria-hidden="true" />
       <input v-model="search" :aria-label="t('sites.search')" :placeholder="t('sites.search')" @keydown.esc="search = ''" />
@@ -197,8 +200,8 @@ watch(page, () => heading.value?.scrollIntoView({ block: "start" }), { flush: "p
   </div>
   <div v-else class="empty">
     <List aria-hidden="true" />
-    <p>{{ t(sites.sites.length ? "sites.empty" : "home.emptySites") }}</p>
-    <button v-if="sites.sites.length" class="text-action" @click="resetFilters">{{ t("sites.clear") }}</button>
+    <p>{{ t(sites.items.length ? "sites.empty" : "home.emptySites") }}</p>
+    <button v-if="sites.items.length" class="text-action" @click="resetFilters">{{ t("sites.clear") }}</button>
   </div>
 </template>
 

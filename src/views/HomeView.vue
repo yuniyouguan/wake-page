@@ -6,14 +6,16 @@ import { DropdownMenuItem, RadioGroupItem, RadioGroupRoot } from "reka-ui";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink, useRoute, useRouter } from "vue-router";
-import AddSiteButton from "@/components/AddSiteButton.vue";
-import AppMenu from "@/components/AppMenu.vue";
-import OverviewStats from "@/components/OverviewStats.vue";
-import SelectionPill from "@/components/SelectionPill.vue";
-import SiteEntry from "@/components/SiteEntry.vue";
-import { useFavoriteOrder } from "@/composables/useFavoriteOrder";
-import { useSiteCapacity } from "@/composables/useSiteCapacity";
-import { siteName, useSitesStore } from "@/stores/sites";
+import AppMenu from "@/components/common/AppMenu.vue";
+import SelectionPill from "@/components/common/SelectionPill.vue";
+import AddSiteButton from "@/features/sites/components/AddSiteButton.vue";
+import SiteEntry from "@/features/sites/components/SiteEntry.vue";
+import { useFavoriteOrder } from "@/features/sites/composables/useFavoriteOrder";
+import { useSiteCapacity } from "@/features/sites/composables/useSiteCapacity";
+import { siteName } from "@/features/sites/format";
+import { useSitesStore } from "@/features/sites/store";
+import OverviewStats from "@/features/statistics/OverviewStats.vue";
+import { useSitePanelsStore } from "@/stores/sitePanels";
 
 /** 工作台翻译。 */
 const { t } = useI18n();
@@ -23,10 +25,12 @@ const route = useRoute();
 const router = useRouter();
 /** 最近记录和运行列表共用网站库数据。 */
 const sites = useSitesStore();
+/** 端口冲突时直接进入该网站的配置。 */
+const panels = useSitePanelsStore();
 /** 先给运行列表留出位置，再用剩余空间展示最近使用的网站。 */
 const capacity = useSiteCapacity();
 /** 仅改变统计区，始终保留全部运行中项目的快捷控制。 */
-const selected = computed(() => sites.sites.find(site => site.id === route.query.site));
+const selected = computed(() => typeof route.query.site === "string" ? sites.byId.get(route.query.site) : undefined);
 /** 快速启动的两种排序来源。 */
 const modes = { recent: Clock3, favorites: Star };
 /** 默认使用最近访问顺序。 */
@@ -34,13 +38,13 @@ const mode = ref<keyof typeof modes>("recent");
 /** 仅在收藏页显示并启用调序操作。 */
 const showingFavorites = computed(() => mode.value === "favorites");
 /** 收藏不截断，确保排在后面的收藏也能拖到前面。 */
-const quickSites = computed(() => showingFavorites.value ? sites.favorites : sites.sites.slice(0, capacity.value));
+const quickSites = computed(() => showingFavorites.value ? sites.favorites : sites.items.slice(0, capacity.value));
 /** 收藏卡片支持按住拖动或用键盘左右调序。 */
 const { begin, moving, move, target, offset } = useFavoriteOrder();
 /** 所有运行行共用一个时钟。 */
 const now = useNow({ interval: 1000 });
 /** 失败的网站单独显示重试入口，不计入正在运行的总数。 */
-const failures = computed(() => sites.sites.filter(site => site.failedPort));
+const failures = computed(() => sites.items.filter(site => site.failedPort));
 </script>
 
 <template>
@@ -58,7 +62,7 @@ const failures = computed(() => sites.sites.filter(site => site.failedPort));
           {{ t("home.all") }} <Check v-if="!selected" class="ml-auto" />
         </DropdownMenuItem>
         <DropdownMenuItem
-          v-for="site in sites.sites" :key="site.id"
+          v-for="site in sites.items" :key="site.id"
           @select="router.replace({ name: 'home', query: { site: site.id } })"
         >
           <span class="max-w-52 truncate">{{ siteName(site) }}</span>
@@ -100,9 +104,9 @@ const failures = computed(() => sites.sites.filter(site => site.failedPort));
     <section ref="tail">
       <div v-for="site in failures" :key="site.id" class="failure surface" role="alert">
         <CircleAlert />
-        <button class="truncate" @click="sites.details(site, 'settings')">{{ siteName(site) }}</button>
+        <button class="truncate" @click="panels.details(site.id, 'settings')">{{ siteName(site) }}</button>
         <span>{{ t("sites.portBusy", { port: site.failedPort }) }}</span>
-        <button class="text-action" @click="sites.start(site)">{{ t("sites.retry") }}</button>
+        <button class="text-action" @click="sites.start(site.id)">{{ t("sites.retry") }}</button>
       </div>
       <div class="section-heading">
         <h2>{{ t("home.runningSites") }} <span class="section-count">{{ sites.running.length }}</span></h2>

@@ -4,16 +4,27 @@ import { useTimeoutFn } from "@vueuse/core";
 import { computed, nextTick, shallowRef, watch, watchEffect } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterView, useRouter, type RouteLocationNormalizedLoaded } from "vue-router";
-import AppTitleBar from "@/components/AppTitleBar.vue";
-import SiteDialogs from "@/components/SiteDialogs.vue";
-import SiteDrawer from "@/components/SiteDrawer.vue";
+import AppTitleBar from "@/components/layout/AppTitleBar.vue";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useSystemTray } from "@/composables/useSystemTray";
+import SiteDialogs from "@/features/sites/components/SiteDialogs.vue";
+import SiteDrawer from "@/features/sites/components/SiteDrawer.vue";
 import { usePreferencesStore } from "@/stores/preferences";
 
 /** 当前设备的语言与主题。 */
 const preferences = usePreferencesStore();
 /** 页面标题和全局翻译使用相同的活动语言。 */
 const { locale, t } = useI18n();
+
+watchEffect(() => {
+  locale.value = preferences.locale;
+  document.documentElement.lang = preferences.locale;
+  document.documentElement.classList.toggle("dark", preferences.theme === "dark");
+  document.title = t("app.name");
+});
+
+/** 同步初始语言后再创建托盘，避免先显示默认语言。 */
+const trayReady = useSystemTray();
 /** 当前路由包含统计筛选参数，只有路径变化才切换页面。 */
 const { currentRoute } = useRouter();
 /** 仅在切页期间保留旧视口，快速切回时复用原节点，让 CSS 从当前位置折返。 */
@@ -43,17 +54,10 @@ watch(currentRoute, async (to, from) => {
     document.querySelector<HTMLElement>('.title-bar nav [aria-current="page"]')?.focus({ preventScroll: true });
   }
 });
-
-watchEffect(() => {
-  locale.value = preferences.locale;
-  document.documentElement.lang = preferences.locale;
-  document.documentElement.classList.toggle("dark", preferences.theme === "dark");
-  document.title = t("app.name");
-});
 </script>
 
 <template>
-  <AppTitleBar />
+  <AppTitleBar :tray-ready="trayReady" />
   <ScrollArea
     v-for="page in pages" :key="page.path" type="auto"
     class="page-scroll" :class="{ switching: leavingRoute }" :data-page="page.name"

@@ -34,7 +34,7 @@ impl WakePage {
         &self,
         Parameters(input): Parameters<InspectRequest>,
     ) -> CallToolResult {
-        match project::inspect_project(input.path).await {
+        match project::inspect(input.path).await {
             Ok(site) => CallToolResult::structured(json!({
                 "outcome": "completed",
                 "root": site.root,

@@ -42,6 +42,14 @@ Windows 桌面版使用自绘标题栏。点击太阳或月亮，新主题会从
 
 安装依赖后运行 `pnpm tauri dev` 体验桌面窗口。只查看前端时运行 `pnpm dev`，在浏览器中访问 [工作台](http://localhost:1420/#/) 或 [我的网站](http://localhost:1420/#/sites)。浏览器预览不支持原生窗口操作、本地检测以及全局 Skill 的安装和更新。
 
+### 代码结构与验证
+
+- `src/views/` 组合工作台和网站库。窗口布局、通用控件和 shadcn-vue 组件分别放在 `src/components/` 的 `layout/`、`common/` 和 `ui/`。
+- `src/features/` 按网站、统计、Skill 组织代码。网站变更通过 `sites/store.ts` 提交，弹窗和抽屉由 `src/stores/sitePanels.ts` 管理。演示数据集中在 `src/mocks/`。
+- `src-tauri/src/` 中，`commands/` 接收桌面调用，`mcp/` 提供本机工具，两者共用 `project/` 的检测逻辑。`skill/` 管理本机技能文件，`tray.rs` 管理 Windows 托盘。
+
+在仓库根目录运行 `pnpm check`，依次执行前端回归测试、类型检查与构建，以及 Rust 格式检查、Clippy 和测试。也可以单独运行 `pnpm test` 或 `pnpm check:rust`。
+
 ## 开发方向
 
 项目目前处于起步阶段，采用 Tauri 2、Rust、Vue 3 和 TypeScript。首版计划优先支持 Windows，重点做好以下功能。

@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test": "vitest run",
     "build": "vue-tsc --noEmit && vite build",
+    "check:rust": "cd src-tauri && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked",
+    "check": "pnpm test && pnpm build && pnpm check:rust",
     "preview": "vite preview",
     "tauri": "tauri"
   },
@@ -33,6 +36,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vite": "^8.0.16",
+    "vitest": "5.1.2",
     "vue-tsc": "^3.3.5"
   }
 }

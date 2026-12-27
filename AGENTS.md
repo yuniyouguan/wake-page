@@ -21,6 +21,16 @@ Call `usePreferencesStore().setLocale("en")` to switch to English. The action in
 - 优先采用当前版本支持的官方推荐写法，复用现有组件、SDK 和内置能力。官方方案已经解决的问题，不重复实现协议、状态同步或生命周期管理。需要自定义时，说明官方方案缺少的能力或项目的具体约束。
 - 用实际调用或交互验证关键行为。新版示例与当前版本不兼容时沿用受支持的写法，不为套用示例擅自升级依赖。
 
+## 目录结构、职责与解耦
+
+- **动笔前先划清职责。** 先看相关目录、调用入口和已有实现，明确业务规则放在哪里、状态由谁持有、哪些入口需要复用。优先扩展职责相符的模块，避免把零散逻辑堆进应用入口、页面、全局 Store 或通用工具文件。
+- **前端按功能组织。** `src/views/` 负责页面组合、路由和本页筛选等临时状态。网站、统计和 Skill 等业务放在 `src/features/<功能>/`，按实际需要放置组件、组合函数、类型、Store 和 `api.ts`。业务专用代码就近维护。跨功能控件放在 `src/components/common/`，窗口外壳放在 `src/components/layout/`，shadcn-vue 组件保留在 `src/components/ui/`。
+- **让状态有明确的归属。** 组件负责展示、表单草稿、焦点和动效。网站配置、启动、停止、共享、收藏和排序通过 `src/features/sites/store.ts` 的操作统一更新，避免直接改写传入的对象或在多个组件里操作同一数组。弹窗和抽屉状态由 `src/stores/sitePanels.ts` 管理，跨页面引用网站使用稳定 ID，从当前记录推导视图。全局监听随应用生命周期注册与释放。
+- **隔离演示数据和原生调用。** 业务类型与默认配置由业务模块定义，`src/mocks/` 只提供演示数据和模拟行为。页面与组件不直接导入演示数据。按功能封装 Tauri 命令及请求、返回类型，Rust 明确返回操作结果，前端无需根据错误码推断后端执行顺序。
+- **Rust 按职责划分。** `src-tauri/src/lib.rs` 负责初始化、共享状态和命令注册。`commands/` 与 `mcp/` 分别处理桌面和协议调用，两个入口共用同一套业务逻辑。检测、安装等核心模块不依赖前端、窗口或传输协议。托盘等平台交互留在原生界面模块。
+- **控制依赖方向和拆分尺度。** 保持调用关系单向，避免循环导入、业务模块互相修改内部状态，以及通用组件依赖具体页面。一个文件承担多种独立职责，或修改同一规则需要同步多处时，先整理边界。按职责拆分，避免按行数机械拆文件、堆叠空壳层或预建空目录。
+- **交付前检查结构。** 沿实际操作从界面或 MCP 追到核心逻辑，确认同一规则只有一处实现，替换数据来源时无需改写展示组件。检查旧路径、失效导入、无用代码和过期文档。纯重构保留现有行为、界面与交互，用相关测试和实际运行结果验证。
+
 ## 简洁表达与消除重复
 
 让同一条业务规则只写一次。遇到几段相似的代码，先分清哪些步骤相同、哪些条件或数据在变化，再选读起来最直接的写法。简化后要能一眼看出执行顺序、结束条件和失败结果，修改规则时也应只需改一处。
@@ -68,6 +78,9 @@ Run commands from the repository root.
 | `pnpm dev` | Start Vite at `http://localhost:1420` for browser-only UI work. |
 | `pnpm tauri dev` | Start Vite and the desktop app together. Leave port 1420 free. |
 | `pnpm build` | Run `vue-tsc --noEmit` and build the frontend into `dist/`. |
+| `pnpm test` | Run the frontend regression tests with Vitest. |
+| `pnpm check:rust` | Check Rust formatting, run Clippy and execute the Rust tests. |
+| `pnpm check` | Run frontend tests and build, then perform the Rust checks. |
 | `pnpm preview` | Serve the built frontend locally. |
 | `pnpm tauri build` | Build the frontend and package the desktop app. |
 
@@ -79,7 +92,7 @@ Rust uses four-space indentation and snake_case functions. Check formatting with
 
 ## Testing
 
-No frontend test runner or coverage threshold is configured. Run `pnpm build` for frontend changes. For localization, switch languages in `pnpm tauri dev` and verify the selection survives a restart.
+Keep frontend regression tests next to the feature in `*.test.ts` files. Run `pnpm test` and `pnpm build` for frontend changes. For localization, switch languages in `pnpm tauri dev` and verify the selection survives a restart.
 
 Place Rust unit tests beside the implementation in a `#[cfg(test)]` module. Name tests after the behavior they verify. Run `cargo test --manifest-path src-tauri/Cargo.toml`.
 
