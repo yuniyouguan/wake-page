@@ -73,7 +73,7 @@ impl Library {
 
     /// 包括失败在内的每一次真实尝试都分配新的运行 ID。
     async fn start(self: &Arc<Self>, slot: &Arc<Slot>, site: &Site, op: &str) -> Result<Instance> {
-        let run = Run::new(op);
+        let run = Run::new(&site.id, op);
         let cancel = self.closing.child_token();
         slot.set_pending(Some(cancel.clone()));
         let mut live = Live {
@@ -82,8 +82,7 @@ impl Library {
             ..Default::default()
         };
         slot.publish(live.clone(), &self.changes);
-        self.changes
-            .recorded(run.begin(&self.db, &site.id, site.port).await);
+        self.changes.recorded(run.begin(&self.db, site.port).await);
         let result = async {
             check_source(site).await?;
             if cancel.is_cancelled() {
@@ -113,6 +112,7 @@ impl Library {
         live.status = Status::Running;
         live.started_at = Some(Utc::now().timestamp_millis());
         live.url = Some(site.url());
+        self.set_resume(&site.id, true).await;
         self.changes
             .recorded(run.event(&self.db, Some(op), "READY", false).await);
         slot.publish(live.clone(), &self.changes);
@@ -140,6 +140,7 @@ impl Library {
                 return;
             }
             current.take();
+            app.set_resume(&run.site_id, false).await;
             let issue = Issue::new("SERVICE_EXITED", "网站意外停止，请检查运行日志后重新启动。");
             app.changes
                 .recorded(run.event(&app.db, None, issue.code, true).await);
@@ -164,6 +165,10 @@ impl Library {
         op: Option<&str>,
     ) {
         if let Some(mut instance) = current.take() {
+            // 退出唤页保留就绪名单，用户停止或重启时先取消旧实例的恢复资格。
+            if reason != "SHUTDOWN" {
+                self.set_resume(&instance.run.site_id, false).await;
+            }
             slot.publish(
                 Live {
                     status: Status::Stopping,

@@ -1,10 +1,9 @@
 <script setup lang="ts">
 /** @file 自绘标题栏。空白区域交给 Tauri 拖动，交互控件独立接收鼠标事件。 */
-import { Copy, LayoutGrid, Search } from "@lucide/vue";
+import { Copy, LayoutGrid, Search, Settings } from "@lucide/vue";
 import { Separator } from "reka-ui";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
-import AppPreferences from "@/components/layout/AppPreferences.vue";
 import ThemeSwitch from "@/components/layout/ThemeSwitch.vue";
 import SelectionPill from "@/components/common/SelectionPill.vue";
 import WindowControls from "@/components/layout/WindowControls.vue";
@@ -34,7 +33,7 @@ const navigation = { home: LayoutGrid, sites: Copy };
     </div>
 
     <nav class="segments" :aria-label="t('app.nav')">
-      <SelectionPill :value="$route.path" />
+      <SelectionPill v-if="$route.name !== 'settings'" :value="$route.path" />
       <RouterLink
         v-for="(icon, name) in navigation" :key="name" :to="{ name }"
         :aria-label="t('nav.' + name)" :title="t('nav.' + name)"
@@ -52,7 +51,11 @@ const navigation = { home: LayoutGrid, sites: Copy };
         <Search />
       </Button>
       <ThemeSwitch />
-      <AppPreferences />
+      <Button as-child variant="ghost" size="icon-lg">
+        <RouterLink class="settings" to="/settings" :title="t('app.settings')" :aria-label="t('app.settings')">
+          <Settings />
+        </RouterLink>
+      </Button>
       <Separator orientation="vertical" decorative class="caption-divider" />
       <WindowControls :tray-ready="trayReady" />
     </div>
@@ -106,6 +109,9 @@ nav svg { width: 1.08rem; height: 1.08rem; }
   margin-right: calc(-1 * var(--gutter));
 }
 .title-tools :deep([data-slot="button"] svg) { width: 1.17rem; height: 1.17rem; }
+.settings[aria-current="page"] { background: var(--nav-track); color: var(--highlight); }
+.settings svg { transition: rotate var(--motion-panel) var(--ease-out-soft); }
+.settings:is(:hover, [aria-current="page"]) svg { rotate: 30deg; }
 .caption-divider { width: 1px; height: 1.1rem; margin-left: .4rem; background: currentColor; opacity: .18; }
 @media (max-width: 1000px) {
   .title-bar { grid-template-columns: 1fr auto auto; }

@@ -17,6 +17,8 @@ use uuid::Uuid;
 pub struct Run {
     /// 保留跨重启的运行标识。
     pub id: String,
+    /// 从准备到退出都使用同一个网站标识。
+    pub site_id: String,
     /// 启动时的操作标识，同时打开共用同一个运行。
     pub operation: String,
 }
@@ -72,20 +74,21 @@ async fn record(
 
 impl Run {
     /// 即使预检找不到项目也记录本次尝试。历史故障由调用方提示，不阻塞实际托管。
-    pub fn new(operation: &str) -> Self {
+    pub fn new(site_id: &str, operation: &str) -> Self {
         Self {
             id: format!("run_{}", Uuid::new_v4().simple()),
+            site_id: site_id.to_owned(),
             operation: operation.to_owned(),
         }
     }
 
     /// 记录启动前的站点 ID 和端口快照。
-    pub async fn begin(&self, db: &DatabaseConnection, site_id: &str, port: u16) -> Result<()> {
+    pub async fn begin(&self, db: &DatabaseConnection, port: u16) -> Result<()> {
         let now = Utc::now().timestamp_millis();
         let txn = db.begin().await?;
         run::Entity::insert(run::ActiveModel {
             id: Set(self.id.clone()),
-            site_id: Set(site_id.to_owned()),
+            site_id: Set(self.site_id.clone()),
             started_at: Set(now),
             port: Set(i32::from(port)),
             ..Default::default()

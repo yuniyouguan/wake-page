@@ -238,6 +238,26 @@
 .compact-tabs button:hover { color: var(--foreground); }
 .compact-tabs button:is([aria-checked="true"], [aria-selected="true"]) { color: var(--highlight); }
 .compact-tabs .selection-pill { box-shadow: var(--card-shadow); }
+
+/* 轨道和圆点同心，默认大小的滑块两端与上下都留 2px。 */
+[data-slot="switch"][data-size="default"] {
+  width: 36px;
+  height: 20px;
+  border-width: 2px;
+  transition: background-color var(--motion-color), box-shadow var(--motion-color);
+}
+[data-slot="switch"][data-state="unchecked"] {
+  background-color: color-mix(in srgb, var(--muted-foreground) 46%, var(--card));
+}
+[data-slot="switch"][data-size="default"] [data-slot="switch-thumb"] {
+  width: 16px;
+  height: 16px;
+  background: var(--primary-foreground);
+  transition: translate var(--motion-control) var(--ease-out-soft), scale var(--motion-control) var(--ease-rebound);
+}
+[data-slot="switch"][data-size="default"][data-state="checked"] [data-slot="switch-thumb"] { translate: 100% 0; }
+[data-slot="switch"]:enabled:active [data-slot="switch-thumb"] { scale: .9; transition-duration: var(--motion-press); }
+
 .section-count {
   vertical-align: middle;
   display: inline-block;
@@ -285,7 +305,7 @@
   min-height: 0;
   --page-offset: 16px;
 }
-.page-scroll[data-page="home"] { --page-offset: -16px; }
+.page-scroll:has(+ .page-scroll) { --page-offset: -16px; }
 /* 共用的添加入口和滚动条只显示当前页的一份。 */
 .page-scroll[inert] :is(.add-site, [data-slot="scroll-area-scrollbar"]) { visibility: hidden; }
 /* 各区块同步滑入，无需两页的卡片数量、位置或布局相同。 */

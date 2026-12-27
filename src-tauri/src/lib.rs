@@ -16,19 +16,35 @@ mod runtime;
 mod skill;
 mod statistics;
 
+/// 只有 Windows 登录启动项携带此参数。手动打开应用仍显示主窗口。
+const AUTOSTART_ARG: &str = "--autostart";
+
 /// 先注册单实例插件，再组装桌面入口，后台驻留时只唤回已有窗口。
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    // Tauri 在 setup 之前创建窗口，提前设置可见性才能避免登录时闪出主界面。
+    let autostart = cfg!(windows) && std::env::args_os().any(|arg| arg == AUTOSTART_ARG);
+    if autostart {
+        context.config_mut().app.windows[0].visible = false;
+    }
     let builder = tauri::Builder::default();
     #[cfg(windows)]
     let builder = builder
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            platform::tray::show_main(app)
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if !args.iter().any(|arg| arg == AUTOSTART_ARG) {
+                platform::tray::show_main(app);
+            }
         }))
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .arg(AUTOSTART_ARG)
+                .build(),
+        )
         .on_window_event(platform::tray::close_to_tray);
     builder
         .plugin(tauri_plugin_dialog::init())
-        .setup(desktop::setup)
+        .setup(move |app| desktop::setup(app, autostart))
         .invoke_handler(tauri::generate_handler![
             commands::project::inspect_project,
             commands::project::choose_project,
@@ -55,7 +71,7 @@ pub fn run() {
             #[cfg(windows)]
             platform::tray::sync_tray,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("failed to build WakePage")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {

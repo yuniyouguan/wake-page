@@ -32,7 +32,7 @@ const favorite = computed(() => sites.isFavorite(props.site.id));
 /** 三个详情快捷入口只在目标、图标和名称上有区别。 */
 const sections = [
   { target: "traffic", icon: ChartNoAxesColumn, label: "sites.traffic" },
-  { target: "logs", icon: ScrollText, label: "sites.log" },
+  { target: "logs", icon: ScrollText, label: "logs.view" },
   { target: "settings", icon: Settings2, label: "detail.settings" },
 ] as const;
 </script>

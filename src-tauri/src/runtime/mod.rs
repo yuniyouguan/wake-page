@@ -152,7 +152,7 @@ pub enum Change {
     History,
     /// 封面缓存可读取。
     Cover,
-    /// 写入失败导致部分日志或统计缺失。
+    /// 日志、统计或网站恢复名单未能完整保存。
     StorageWarning,
 }
 

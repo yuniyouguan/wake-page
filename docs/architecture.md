@@ -18,10 +18,17 @@
 | 同步等待超时的操作 | `app/operation.rs` 的短期记录 | MCP 的 `get_site` |
 | 运行历史和访问汇总 | `history/` 和 `statistics.rs` | 运行日志、统计视图和网站事件查询 |
 | 唤页诊断 | `diagnostics.rs` 的独立文件 | 桌面应用日志 |
-| 语言和主题 | `src/stores/preferences.ts` | 标题栏、菜单、托盘 |
+| 语言和主题 | `src/stores/preferences.ts` | 设置页、标题栏、托盘 |
+| Windows 登录启动项 | Tauri autostart 插件 | 设置页的开机自启开关 |
 | 页面、弹层和表单 | 路由、`src/stores/sitePanels.ts` 和各组件草稿 | 当前窗口 |
 
-前端以 `src/views/` 组合工作台和网站库。`src/features/` 下的 `sites` 持有只读快照，`site-import`、`categories` 和 `runtime` 分别处理登记、分类编辑和运行命令。`site-details` 组合配置、访问统计和日志。`panels`、`search` 与 `skill` 各自处理对应的交互。
+前端以 `src/views/` 组合工作台、网站库和设置。设置页独立于网站库加载状态，数据库故障时也能打开应用日志。`src/features/` 下的 `sites` 持有只读快照，`site-import`、`categories` 和 `runtime` 分别处理登记、分类编辑和运行命令。`site-details` 组合配置、访问统计和日志。`panels`、`search` 与 `skill` 各自处理对应的交互。
+
+### 登录启动和网站恢复
+
+- 仅 Windows 主窗口可以通过 Tauri autostart 插件读写启动项。设置页进入、重新聚焦和切换后均以系统返回值为准。登录启动项带有 `--autostart`，Rust 在创建窗口前就将其设为隐藏。用户再次手动启动时，单实例插件唤回原窗口。
+- `app/session.rs` 在桌面和 MCP 开始接收操作前用 `DELETE … RETURNING` 取走上一轮的名单。手动启动从空名单开始，登录启动则逐站复用 `Action::Start`，重新验证入口与端口，不打开浏览器、不修改最近使用时间。各站点独立启动和记录失败。
+- 服务就绪时写入名单，手动停止、重启或服务意外退出时移除，随应用退出时保留。这样即使系统关机来不及执行退出清理，登录后也能尝试恢复。名单只表示上次运行意图，实际运行状态始终来自当前进程。
 
 `src/composables/useLibrarySync.ts` 订阅主窗口的 `library-changed`，启动和重新聚焦时同步快照。原生事件只传变化种类。统计刷新不重新获取封面和网站，日志正文只在相应视图打开时读取。
 
@@ -42,6 +49,7 @@ SeaORM 实体位于 `src-tauri/src/db/entity/`，字段、索引和约束以 [SQ
 | `sites` | 稳定 ID，名称，唯一的 `root_path + entry`，可空分类和收藏顺序，打开方式、最近打开时间、创建及修改时间 |
 | `categories` | ID、内置翻译键、自定义名称、图标、颜色和顺序。删除后关联网站的分类置空 |
 | `site_services` | `site_id + service_key` 联合主键，驱动、相对工作目录、唯一端口和资源范围。当前每个网站使用一个 `main` 静态服务 |
+| `site_resume` | 仅存网站 ID，主键引用 `sites.id` 并随网站删除。迁移时建立空表，清理运行历史不影响恢复 |
 | `site_runs` | 运行 ID、网站 ID、端口快照、启动、就绪、结束时间和原因。启动失败也保留记录 |
 | `site_events` | 关联运行 ID、服务键、可选操作 ID、时间、级别和事件码 |
 | `site_daily_stats` | 按网站、本地日期和访客摘要分组，原子累加页面访问次数 |

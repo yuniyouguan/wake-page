@@ -48,6 +48,7 @@ yaml_serde = "0.10"
 [target.'cfg(windows)'.dependencies]
 image = { version = "0.25", default-features = false, features = ["png", "webp"] }
 tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 webview2-com = "0.39"
 windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Shell"] }

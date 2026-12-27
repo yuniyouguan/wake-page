@@ -34,17 +34,22 @@ useLibrarySync();
 
 /** 同步初始语言后再创建托盘，避免先显示默认语言。 */
 const trayReady = useSystemTray();
-/** 当前路由包含统计筛选参数，只有路径变化才切换页面。 */
-const { currentRoute } = useRouter();
+/** 按路由声明顺序确定滑动方向，设置入口位于两个主页面右侧。 */
+const { currentRoute, options } = useRouter();
+/** 固定新旧视口的挂载顺序，快速反向切换时无需移动 DOM。 */
+const pageOrder = options.routes.map(route => route.name);
 /** 仅在切页期间保留旧视口，快速切回时复用原节点，让 CSS 从当前位置折返。 */
 const leavingRoute = shallowRef<RouteLocationNormalizedLoaded>();
-/** 固定两页的挂载顺序，防止反向切换时移动 DOM 节点导致浏览器重启动画。 */
+/** 切换期间左侧页面始终排在前面。 */
 const pages = computed(() => {
   const active = currentRoute.value;
   const previous = leavingRoute.value;
   if (!previous) return [active];
-  return active.name === "home" ? [active, previous] : [previous, active];
+  return pageOrder.indexOf(active.name) < pageOrder.indexOf(previous.name)
+    ? [active, previous] : [previous, active];
 });
+/** 网站库加载失败时仍能从设置页查看独立的应用日志。 */
+const showLibrary = computed(() => !desktop || (sites.ready && (!sites.problem || sites.items.length > 0)));
 /** 内容区位移时长，旧视口随动效一起结束。 */
 const pageDuration = 210;
 /** 再次跳转时重新计时，组件卸载时自动取消清理任务。 */
@@ -60,7 +65,7 @@ watch(currentRoute, async (to, from) => {
   scheduleRelease();
   // 从「查看全部」或网站菜单跳转时，把即将随旧页面消失的焦点交给目标导航。
   if (fromContent) {
-    document.querySelector<HTMLElement>('.title-bar nav [aria-current="page"]')?.focus({ preventScroll: true });
+    document.querySelector<HTMLElement>('.title-bar [aria-current="page"]')?.focus({ preventScroll: true });
   }
 });
 </script>
@@ -73,14 +78,16 @@ watch(currentRoute, async (to, from) => {
     :inert="page.path !== currentRoute.path" :style="{ '--motion-page': pageDuration + 'ms' }"
   >
     <main class="page">
-      <p v-if="desktop && !sites.ready" role="status" class="py-12 text-center text-muted-foreground">
-        {{ t("home.loading") }}
-      </p>
-      <div v-else-if="sites.problem" class="surface flex items-center gap-3 p-4" role="alert">
-        <span>{{ sites.problem }}</span>
-        <button class="text-action shrink-0" @click="sites.reload">{{ t("sites.retry") }}</button>
-      </div>
-      <RouterView v-if="!desktop || (sites.ready && (!sites.problem || sites.items.length))" :route="page" />
+      <template v-if="page.name !== 'settings'">
+        <p v-if="desktop && !sites.ready" role="status" class="py-12 text-center text-muted-foreground">
+          {{ t("home.loading") }}
+        </p>
+        <div v-else-if="sites.problem" class="surface flex items-center gap-3 p-4" role="alert">
+          <span>{{ sites.problem }}</span>
+          <button class="text-action shrink-0" @click="sites.reload">{{ t("sites.retry") }}</button>
+        </div>
+      </template>
+      <RouterView v-if="page.name === 'settings' || showLibrary" :route="page" />
     </main>
   </ScrollArea>
   <SiteDialogs />

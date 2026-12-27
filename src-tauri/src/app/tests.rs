@@ -134,12 +134,74 @@ async fn occupied_port_can_be_retried_and_directory_assets_are_scoped() {
     assert!(PathBuf::from(&site.folder).join(ENTRY).exists());
 }
 
+/// 登录时只恢复退出前仍在运行的网站，单个端口冲突不妨碍其他站点。
+#[tokio::test]
+async fn login_restores_only_ready_sites_without_opening_a_browser() {
+    let (tmp, app, live) = fixture(false, |_| Ok(())).await;
+    let add = async |name: &str| {
+        let path = tmp.path().join(format!("{name}.html"));
+        fs::write(&path, name).unwrap();
+        let input = Import {
+            path,
+            ..Default::default()
+        };
+        app.import(input).await.unwrap().site
+    };
+    let stopped = add("已手动停止").await;
+    let blocked = add("端口被占用").await;
+    for site in [&live, &stopped, &blocked] {
+        app.execute(&site.id, Action::Start, "start").await.unwrap();
+    }
+    app.execute(&stopped.id, Action::Stop, "stop")
+        .await
+        .unwrap();
+    app.shutdown().await;
+    history::clear_finished(&app.db, &live.id).await.unwrap();
+    drop(app);
+
+    let _occupied = TcpListener::bind(("127.0.0.1", blocked.port)).unwrap();
+    let next = Library::load(tmp.path(), |_| panic!("不应打开浏览器"), None)
+        .await
+        .unwrap();
+    let mut events = next.changes.subscribe();
+    next.begin_session(true).await;
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while next.get(&live.id).await.unwrap().live.status != Status::Running
+            || next.get(&blocked.id).await.unwrap().live.status != Status::Failed
+        {
+            events.recv().await.unwrap();
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        next.get(&blocked.id).await.unwrap().live.error,
+        Some(PORT_BUSY)
+    );
+    assert_eq!(
+        next.get(&stopped.id).await.unwrap().live.status,
+        Status::Stopped
+    );
+    assert!(next.get(&live.id).await.unwrap().site.last_used.is_none());
+    let log = history::recent(&next.db, &live.id, 50).await.unwrap();
+    assert_eq!(log.last().unwrap().code, "READY");
+    next.shutdown().await;
+    drop(next);
+
+    let manual = Library::load(tmp.path(), |_| Ok(()), None).await.unwrap();
+    manual.begin_session(false).await;
+    assert_eq!(
+        manual.get(&live.id).await.unwrap().live.status,
+        Status::Stopped
+    );
+}
+
 /// 重启遇到未关闭的运行，不凭上次的端口或记录认定网站还在运行。
 #[tokio::test]
 async fn recovers_interrupted_history_without_inventing_live_instances() {
     let (tmp, app, site) = fixture(false, |_| Ok(())).await;
-    let run = history::Run::new("test");
-    run.begin(&app.db, &site.id, site.port).await.unwrap();
+    let run = history::Run::new(&site.id, "test");
+    run.begin(&app.db, site.port).await.unwrap();
     drop(app);
     let app = Library::load(tmp.path(), |_| Ok(()), None).await.unwrap();
     let log = history::recent(&app.db, &site.id, 50).await.unwrap();

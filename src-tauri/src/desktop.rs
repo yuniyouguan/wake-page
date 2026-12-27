@@ -12,7 +12,10 @@ use tauri::{App, AppHandle, Emitter, Manager};
 use tokio::sync::{broadcast::error::RecvError, mpsc};
 
 /// 数据库和静态服务初始化之前先启动唤页自身的诊断日志。
-pub fn setup(app: &mut App) -> std::result::Result<(), Box<dyn std::error::Error>> {
+pub fn setup(
+    app: &mut App,
+    autostart: bool,
+) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     if diagnostics::init(&handle).is_err() {
         eprintln!("无法初始化诊断日志");
@@ -26,6 +29,8 @@ pub fn setup(app: &mut App) -> std::result::Result<(), Box<dyn std::error::Error
     };
     if let Ok(library) = &library {
         let mut events = library.changes.subscribe();
+        // 先取走上一轮的名单，再允许桌面与 MCP 提交新操作。实际启动在后台执行。
+        tauri::async_runtime::block_on(library.begin_session(autostart));
         let desktop = handle.clone();
         let closing = library.closing.clone();
         tauri::async_runtime::spawn(async move {

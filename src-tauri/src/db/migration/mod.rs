@@ -2,6 +2,7 @@
 
 mod m20261227_000001_catalog;
 mod m20261227_000002_activity;
+mod m20261227_000003_resume;
 
 use sea_orm::{DatabaseConnection, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -15,6 +16,7 @@ impl MigratorTrait for Migrator {
         vec![
             Box::new(m20261227_000001_catalog::Migration),
             Box::new(m20261227_000002_activity::Migration),
+            Box::new(m20261227_000003_resume::Migration),
         ]
     }
 }
@@ -46,15 +48,13 @@ mod tests {
         let schema = SchemaManager::new(&db);
         assert!(apply(&db).await.is_err());
         assert!(!schema.has_table("site_runs").await.unwrap());
-        assert_eq!(
-            Migrator::get_pending_migrations(&db).await.unwrap().len(),
-            1
-        );
+        assert!(!schema.has_table("site_resume").await.unwrap());
         db.execute_unprepared("DROP TABLE site_events")
             .await
             .unwrap();
         apply(&db).await.unwrap();
         assert!(schema.has_table("site_daily_stats").await.unwrap());
+        assert!(schema.has_table("site_resume").await.unwrap());
         assert_eq!(
             categories::list(&db).await.unwrap()[0].name.as_deref(),
             Some("常用工具")

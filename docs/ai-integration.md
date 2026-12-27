@@ -9,7 +9,8 @@
 1. 启动唤页桌面版，MCP 自动在本机运行。首次启动且未安装时，标题栏会给出简短指引，按 `Esc` 或点击其他位置即可跳过。
 2. 第一次使用时，点击标题栏的「安装全局 Skill」。已有旧版时，点击同一位置的「更新 Skill」。成功后按钮显示「Skill 已安装」，再次点击可查看重启提示和使用示例。
 3. **请重启 AI 软件。** 保持唤页运行，完全退出并重新打开 AI 软件，让它加载安装或更新后的 Skill。在项目目录中新开一个对话，点击示例右侧的复制图标，粘贴并发送 `$wakepage 检查当前目录的静态网站`。首次接入时由 Agent 根据 [SKILL.md](../src-tauri/skills/wakepage/SKILL.md) 注册 MCP。按需重新加载客户端，用实际检测结果确认工具可用。
-4. 在 Windows 上，点击关闭按钮或按 `Alt+F4` 只会将窗口收起到托盘，MCP 仍可用。左键单击托盘图标可唤回窗口。右键单击图标并选择「退出」才会停止监听。重新启动唤页后自动恢复，无需重装 Skill 或修改 Agent 配置。
+4. 在 Windows 上，点击关闭按钮或按 `Alt+F4` 只会将窗口收起到托盘，MCP 仍可用。左键单击托盘图标可唤回窗口。右键单击图标并选择「退出」才会停止监听。重新启动唤页后 MCP 自动恢复，无需重装 Skill 或修改 Agent 配置。
+5. 可在「设置」中打开「开机自启」。下次登录 Windows 时，唤页在托盘中启动本机 MCP，并恢复上次退出前仍在运行的网站，不会打开浏览器。
 
 Skill 安装在 `~/.agents/skills/wakepage/SKILL.md`，Windows 下对应 `%USERPROFILE%\.agents\skills\wakepage\SKILL.md`。唤页只写入这一个文件，不改动客户端配置。Codex 的用户级技能发现方式见 [Codex 技能目录](https://learn.chatgpt.com/docs/build-skills)。
 

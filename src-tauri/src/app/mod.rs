@@ -2,6 +2,7 @@
 
 mod launch;
 mod operation;
+mod session;
 #[cfg(test)]
 mod tests;
 
