@@ -3,7 +3,7 @@
 import { Copy, Minus, Square, X } from "@lucide/vue";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { onUnmounted, ref } from "vue";
+import { computed, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 
 /** 窗口操作提示。 */
@@ -12,6 +12,16 @@ const { t } = useI18n();
 const appWindow = isTauri() ? getCurrentWindow() : null;
 /** 兼容拖拽贴靠、双击标题栏和系统快捷键产生的状态变化。 */
 const maximized = ref(false);
+/** 窗口动作与图标一一对应，按钮提示和无障碍名称共用同一份文案。 */
+const controls = computed(() => [
+  { action: "minimize", icon: Minus, label: t("app.minimize") },
+  {
+    action: "toggleMaximize",
+    icon: maximized.value ? Copy : Square,
+    label: t(maximized.value ? "app.restore" : "app.maximize"),
+  },
+  { action: "close", icon: X, label: t("app.close") },
+] as const);
 
 /** 系统完成窗口尺寸变更后刷新最大化图标。 */
 async function syncMaximized() {
@@ -28,24 +38,10 @@ if (appWindow) {
 <template>
   <div class="caption-buttons">
     <button
-      :disabled="!appWindow" :title="t('app.minimize')" :aria-label="t('app.minimize')"
-      @click="appWindow?.minimize()"
+      v-for="{ action, icon, label } in controls" :key="action"
+      :disabled="!appWindow" :title="label" :aria-label="label" @click="appWindow?.[action]()"
     >
-      <Minus />
-    </button>
-    <button
-      :disabled="!appWindow" :title="t(maximized ? 'app.restore' : 'app.maximize')"
-      :aria-label="t(maximized ? 'app.restore' : 'app.maximize')"
-      @click="appWindow?.toggleMaximize()"
-    >
-      <Copy v-if="maximized" />
-      <Square v-else />
-    </button>
-    <button
-      :disabled="!appWindow" :title="t('app.close')" :aria-label="t('app.close')"
-      @click="appWindow?.close()"
-    >
-      <X />
+      <component :is="icon" />
     </button>
   </div>
 </template>

@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import SiteIcon from "@/components/SiteIcon.vue";
 import { useSiteDialogMotion } from "@/composables/useSiteDialogMotion";
-import { siteName, useSitesStore } from "@/stores/sites";
+import { siteAddress, siteName, useSitesStore } from "@/stores/sites";
 
 /** 弹窗文案。 */
 const { t } = useI18n();
@@ -30,12 +30,7 @@ const name = ref("");
 /** 待展示的本地项目路径。 */
 const folder = ref("");
 /** 允许按显示名称或本机端口过滤。 */
-const results = computed(() => {
-  const keyword = query.value.trim().toLowerCase();
-  return sites.sites.filter(site =>
-    siteName(site).toLowerCase().includes(keyword) || `localhost:${site.port}`.includes(keyword),
-  );
-});
+const results = computed(() => sites.search(query.value));
 
 /** 完成提示短暂停留，用户也可以随时按 Esc 或点击外部提前关闭。 */
 const { start: dismissLater, stop: cancelDismiss } = useTimeoutFn(() => {
@@ -44,7 +39,7 @@ const { start: dismissLater, stop: cancelDismiss } = useTimeoutFn(() => {
 
 /** 先添加网站，再展示本次提交的结果，等待期间表单已移除。 */
 function submitSite() {
-  sites.add(name.value.trim(), folder.value.trim());
+  sites.add(name.value, folder.value);
   dismissLater();
 }
 
@@ -90,7 +85,7 @@ watch(() => sites.dialog, (next, previous) => {
                 >
                   <SiteIcon :id="site.id" />
                   <span class="truncate">{{ siteName(site) }}</span>
-                  <small v-if="site.running">localhost:{{ site.port }}</small>
+                  <small v-if="site.startedAt">{{ siteAddress(site) }}</small>
                   <ArrowUpRight />
                 </button>
                 <p v-if="!results.length">{{ t("sites.empty") }}</p>
@@ -102,17 +97,17 @@ watch(() => sites.dialog, (next, previous) => {
               <form @submit.prevent="submitSite">
                 <label>
                   {{ t("sites.name") }}
-                  <input v-model="name" :placeholder="t('dialogs.nameExample')" required />
+                  <input v-model.trim="name" :placeholder="t('dialogs.nameExample')" required />
                 </label>
                 <label>
                   {{ t("dialogs.folder") }}
-                  <input v-model="folder" :placeholder="t('dialogs.folderExample')" />
+                  <input v-model.trim="folder" :placeholder="t('dialogs.folderExample')" />
                 </label>
                 <div class="flex justify-end gap-2">
                   <DialogClose as-child>
                     <Button variant="ghost" type="button">{{ t("dialogs.cancel") }}</Button>
                   </DialogClose>
-                  <Button :disabled="!name.trim()" type="submit">{{ t("sites.add") }}</Button>
+                  <Button :disabled="!name" type="submit">{{ t("sites.add") }}</Button>
                 </div>
               </form>
             </template>
@@ -120,7 +115,7 @@ watch(() => sites.dialog, (next, previous) => {
               <span aria-hidden="true"><Check /></span>
               <div class="min-w-0">
                 <DialogTitle>{{ t("dialogs.added") }}</DialogTitle>
-                <DialogDescription class="truncate">{{ name.trim() }}</DialogDescription>
+                <DialogDescription class="truncate">{{ name }}</DialogDescription>
               </div>
             </div>
             <template v-else-if="preview">
@@ -128,9 +123,12 @@ watch(() => sites.dialog, (next, previous) => {
                 <SiteIcon :id="preview.id" />
                 <span class="truncate">{{ siteName(preview) }}</span>
               </DialogTitle>
-              <DialogDescription>{{ t("dialogs.demo") }}</DialogDescription>
+              <DialogDescription v-if="preview.failedPort" role="alert">
+                {{ t("sites.portBusy", { port: preview.failedPort }) }}
+              </DialogDescription>
+              <DialogDescription v-else>{{ t("dialogs.demo") }}</DialogDescription>
               <img
-                v-if="!preview.name" :src="'/previews/' + preview.id + '.webp'"
+                v-if="preview.preview" :src="preview.preview"
                 :alt="siteName(preview)" width="960" height="578"
               />
               <div v-else class="no-image">

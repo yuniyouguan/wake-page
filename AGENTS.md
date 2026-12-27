@@ -15,6 +15,16 @@ Register TypeScript language packs in `src/i18n/index.ts`. Under `src/i18n/local
 
 Call `usePreferencesStore().setLocale("en")` to switch to English. The action in `src/stores/preferences.ts` saves `wakepage.locale` in `localStorage`. `App.vue` updates Vue I18n, the document language, and the page title.
 
+## 简洁表达与消除重复
+
+让同一条业务规则只写一次。遇到几段相似的代码，先分清哪些步骤相同、哪些条件或数据在变化，再选读起来最直接的写法。简化后要能一眼看出执行顺序、结束条件和失败结果，修改规则时也应只需改一处。
+
+- **重复执行有明确边界时用循环。** 例如请求允许登录后再试一次，就用最多两次的循环，循环内只写一次请求。成功立即返回，只有首次明确鉴权失败才登录并继续。正常空结果照常返回，登录失败、其他错误或第二次请求失败直接交给调用方。涉及写入时先确认可以安全重试。
+- **分支只决定差异。** 例如网站已运行时直接打开，未运行时先启动。启动失败提前返回，后续打开网页和更新最近使用记录只写一遍。多种状态仅文案、图标或颜色不同，优先用映射表。选项结构相同时用数组配合 `v-for` 渲染。
+- **复用规则，避免重复维护状态。** 工作台和网站库共用启动、停止和收藏操作。运行数量、筛选结果等可由已有数据推导的值用 `computed` 计算，避免每个入口分别更新。批量操作复用单项逻辑，只在外层处理遍历和结果汇总。
+- **确认语义等价后再用简写。** 例如 TypeScript 中只有 `null` 或 `undefined` 才取默认值时用 `value ?? fallback`，保留合法的 `0`、`false` 和空字符串。只有所有假值都应回退时才用 `value || fallback`。同理，Python 的 `value or fallback` 会替换所有假值，只有 `None` 需要回退时用 `fallback if value is None else value`。简写时也要检查短路求值是否改变函数调用次数或副作用。
+- **以清晰为取舍标准。** 优先用语言和框架已有的能力。局部重复可用变量或小函数消除。仅仅长得相似、业务含义不同的流程可以分开写。避免为少几行代码嵌套三元表达式、堆叠布尔参数或引入通用框架。简化后应保留原有的执行顺序、错误语义和必要的清理操作。
+
 ## 界面间距与布局
 
 - 以 4px 为基本单位，优先复用 `src/assets/style.css` 中的 `--gutter`、`--card-gap` 和 `--section-gap`。图标和短标签可间隔 4px，分区标题和内容间隔 8px，卡片间隔 12–16px，功能分区间隔 20–32px。外侧留白随可用宽度调整。

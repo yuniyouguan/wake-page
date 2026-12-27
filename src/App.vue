@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /** @file 保留跨页面的窗口标题栏，管理内容切换并同步系统外观与应用偏好。 */
 import { useTimeoutFn } from "@vueuse/core";
-import { computed, nextTick, onUnmounted, shallowRef, watch, watchEffect } from "vue";
+import { computed, nextTick, shallowRef, watch, watchEffect } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterView, useRouter, type RouteLocationNormalizedLoaded } from "vue-router";
 import AppTitleBar from "@/components/AppTitleBar.vue";
 import SiteDialogs from "@/components/SiteDialogs.vue";
+import SiteDrawer from "@/components/SiteDrawer.vue";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { systemTheme, usePreferencesStore } from "@/stores/preferences";
+import { usePreferencesStore } from "@/stores/preferences";
 
 /** 当前设备的语言与主题。 */
 const preferences = usePreferencesStore();
@@ -43,14 +44,6 @@ watch(currentRoute, async (to, from) => {
   }
 });
 
-/** 自动模式下立即响应系统主题变化。 */
-function syncAppearance() {
-  preferences.systemDark = systemTheme.matches;
-}
-
-systemTheme.addEventListener("change", syncAppearance);
-onUnmounted(() => systemTheme.removeEventListener("change", syncAppearance));
-
 watchEffect(() => {
   locale.value = preferences.locale;
   document.documentElement.lang = preferences.locale;
@@ -71,4 +64,5 @@ watchEffect(() => {
     </main>
   </ScrollArea>
   <SiteDialogs />
+  <SiteDrawer />
 </template>

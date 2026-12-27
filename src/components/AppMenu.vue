@@ -41,11 +41,12 @@ defineProps<{ align?: "start" | "end" }>();
   font-size: .9rem;
   transform-origin: var(--reka-dropdown-menu-content-transform-origin);
 }
-/* 默认恰好展示九行。空间不足时扣除上下内边距和描边，菜单留在窗口内。 */
+/* 默认展示九行，分组菜单另留出分隔线的位置。扣除上下内边距和描边后再限制高度。 */
 .menu-scroll {
   --menu-row-height: 34px;
-  max-height: min(9 * var(--menu-row-height), var(--reka-dropdown-menu-content-available-height) - 10px);
+  max-height: min(9 * var(--menu-row-height) + var(--separators, 0px), var(--reka-dropdown-menu-content-available-height) - 10px);
 }
+.menu-scroll:has([role="separator"]) { --separators: 20px; }
 .menu-scroll:has([data-slot="scroll-area-scrollbar"]) [role="group"] { padding-right: 10px; }
 /* 弹层翻转到按钮上方时，展开和收回方向随 Reka 的实际定位一起反转。 */
 .app-menu[data-side="bottom"] { --menu-start: -5px; }

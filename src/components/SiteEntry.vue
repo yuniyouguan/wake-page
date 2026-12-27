@@ -1,59 +1,108 @@
 <script setup lang="ts">
-/** @file 网站入口。根据所在场景切换为最近使用卡片、带状态的网格或紧凑列表行。 */
-import { ArrowUpRight, ExternalLink, PanelsTopLeft, Play, Square } from "@lucide/vue";
+/** @file 快速启动卡、网站网格和两种列表共用同一套网站操作。 */
+import { ArrowUpRight, Clock3, ExternalLink, PanelsTopLeft, Play, Square, Star } from "@lucide/vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import SiteIcon from "@/components/SiteIcon.vue";
 import SiteMenu from "@/components/SiteMenu.vue";
-import { type Site, siteName, useSitesStore } from "@/stores/sites";
+import SiteStatus from "@/components/SiteStatus.vue";
+import { Button } from "@/components/ui/button";
+import { type Site, siteAddress, siteName, useSitesStore } from "@/stores/sites";
 
-/** 网站及其呈现方式。 */
-defineProps<{
+/** 工作台突出一键启动和运行时长，管理页突出配置与最近使用。 */
+const props = defineProps<{
   /** 当前网站数据。 */
   site: Site;
-  /** 最近使用区隐藏状态栏，列表则以地址和操作替代缩略图。 */
-  view: "recent" | "grid" | "list";
+  /** 快速启动、网站网格、管理列表或运行列表。 */
+  view: "recent" | "grid" | "list" | "running";
+  /** 列表中使用页面共享的时钟。 */
+  now?: number;
 }>();
 
-/** 运行状态和按钮提示。 */
-const { t } = useI18n();
-/** 两页共用的打开与预览操作。 */
+/** 运行状态和相对时间使用当前语言。 */
+const { t, locale } = useI18n();
+/** 两页共用的打开、管理和收藏操作。 */
 const sites = useSitesStore();
+/** 列表行不参与卡片预览缩放。 */
+const row = computed(() => props.view === "list" || props.view === "running");
+/** 缩略图、站名和操作提示共用当前语言下的名称。 */
+const name = computed(() => siteName(props.site));
+/** 启动与打开在缩略图和操作栏使用同一文案。 */
+const launchLabel = computed(() => t(props.site.startedAt ? "sites.open" : "sites.start"));
+/** 收藏状态随菜单、抽屉和快捷按钮同步。 */
+const favorite = computed(() => sites.favorites.includes(props.site));
+/** 按钮提示与无障碍名称始终一致。 */
+const favoriteLabel = computed(() => t(favorite.value ? "sites.unfavorite" : "sites.favorite"));
+/** 时长不受时区和跨天影响。 */
+const duration = computed(() => {
+  const elapsed = Math.max(0, Math.floor((props.now! - props.site.startedAt!) / 1000));
+  return [Math.floor(elapsed / 3600), Math.floor(elapsed / 60) % 60, elapsed % 60]
+    .map(part => String(part).padStart(2, "0")).join(":");
+});
+/** 按分钟、小时或天显示最近使用时间，悬停可查看具体时间。 */
+const lastUsed = computed(() => {
+  if (!props.site.lastUsed) return t("sites.never");
+  const minutes = Math.floor((props.now! - props.site.lastUsed) / 60000);
+  if (minutes < 1) return t("sites.justNow");
+  const format = new Intl.RelativeTimeFormat(locale.value, { numeric: "auto", style: "short" });
+  if (minutes < 60) return format.format(-minutes, "minute");
+  if (minutes < 1440) return format.format(-Math.floor(minutes / 60), "hour");
+  return format.format(-Math.floor(minutes / 1440), "day");
+});
 </script>
 
 <template>
-  <article class="site-entry" :class="{ surface: view !== 'list' }" :data-view="view">
+  <article class="site-entry" :class="{ surface: !row }" :data-view="row ? 'list' : view">
     <button
-      v-if="view !== 'list'" class="thumbnail"
-      :aria-label="t(site.running ? 'sites.open' : 'sites.start') + ' · ' + siteName(site)"
+      v-if="!row" class="thumbnail"
+      :aria-label="launchLabel + ' · ' + name"
       @click="sites.open(site)"
     >
-      <img v-if="!site.name" :src="'/previews/' + site.id + '.webp'" alt="" />
+      <img v-if="site.preview" :src="site.preview" alt="" />
       <PanelsTopLeft v-else class="no-snapshot" />
       <span v-if="view === 'recent'" class="open-arrow"><ArrowUpRight /></span>
     </button>
-    <div class="entry-info">
-      <SiteIcon :id="site.id" />
-      <button class="entry-name truncate" :title="siteName(site)" @click="sites.open(site)">
-        {{ siteName(site) }}
-      </button>
-      <template v-if="view !== 'recent'">
-        <span class="entry-status" :class="{ online: site.running }">
-          {{ t(site.running ? "sites.running" : "sites.stopped") }}
-        </span>
-        <span class="entry-address" :title="site.running ? 'localhost:' + site.port : undefined">
-          <template v-if="site.running"><span>localhost:</span>{{ site.port }}</template>
-        </span>
-        <button class="text-action launch" @click="sites.open(site)">
-          <ExternalLink v-if="site.running" /><Play v-else />
-          {{ t(site.running ? "sites.open" : "sites.start") }}
-        </button>
+    <div class="entry-info" :class="{ 'library-row': view === 'list', 'running-row': view === 'running' }">
+      <div class="identity">
+        <SiteIcon :id="site.id" />
         <button
-          v-if="view === 'list' && site.running" class="text-action stop" @click="site.running = false"
+          class="entry-name truncate"
+          :title="view === 'recent' ? name : t('sites.details') + ' · ' + name"
+          @click="view === 'recent' ? sites.open(site) : sites.details(site)"
         >
+          {{ name }}
+        </button>
+      </div>
+      <template v-if="view !== 'recent'">
+        <span v-if="view === 'list'" class="entry-type">{{ site.type }}</span>
+        <SiteStatus :site="site" />
+        <span class="entry-address" :title="siteAddress(site)">
+          <template v-if="view === 'list'">{{ site.port }}</template>
+          <template v-else-if="site.startedAt"><span>localhost:</span>{{ site.port }}</template>
+        </span>
+        <span v-if="view === 'running'" class="duration" :title="t('home.uptime')"><Clock3 /> {{ duration }}</span>
+        <span v-if="view === 'list'" class="last-used truncate" :title="site.lastUsed ? new Date(site.lastUsed).toLocaleString(locale) : undefined">
+          {{ lastUsed }}
+        </span>
+      </template>
+      <div class="entry-actions">
+        <Button
+          v-if="view === 'recent'" variant="ghost" size="icon" class="favorite"
+          :aria-pressed="favorite" :title="favoriteLabel"
+          :aria-label="favoriteLabel + ' · ' + name"
+          @click="sites.toggleFavorite(site)"
+        >
+          <Star :fill="favorite ? 'currentColor' : 'none'" />
+        </Button>
+        <button v-else class="text-action launch" @click="sites.open(site)">
+          <ExternalLink v-if="site.startedAt" /><Play v-else />
+          {{ launchLabel }}
+        </button>
+        <button v-if="row && site.startedAt" class="text-action stop" @click="sites.stop(site)">
           <Square /> {{ t("sites.stop") }}
         </button>
-      </template>
-      <SiteMenu :site="site" />
+        <SiteMenu :site="site" />
+      </div>
     </div>
   </article>
 </template>
@@ -109,65 +158,58 @@ const sites = useSitesStore();
   min-height: 44px;
   column-gap: 8px;
 }
-.entry-name {
-  font-size: 1rem;
-  width: 100%;
-  text-align: left;
-  font-weight: 580;
-  letter-spacing: -.01em;
-}
+.identity, .entry-actions, .duration { display: flex; align-items: center; min-width: 0; }
+.identity { gap: 8px; }
+.entry-actions { justify-content: flex-end; }
+.entry-name { text-align: left; font-weight: 580; letter-spacing: -.01em; }
 .entry-name:hover { color: var(--highlight); }
 .launch svg, .stop svg { transition: scale var(--motion-control) var(--ease-rebound); }
 .launch:hover svg, .stop:hover svg { scale: 1.08; }
 .stop:hover { color: var(--destructive); }
-.entry-status {
-  display: inline-flex;
-  align-items: center;
-  gap: .45rem;
-  white-space: nowrap;
-}
-.entry-status::before {
-  content: "";
-  width: .48rem;
-  height: .48rem;
-  border-radius: 50%;
-  background: var(--offline);
-}
-.entry-status.online::before { background: var(--online); }
-.entry-address { color: var(--muted-foreground); user-select: text; white-space: nowrap; }
+.entry-address, .duration, .last-used, .entry-type { color: var(--muted-foreground); white-space: nowrap; }
+.entry-address, .duration { user-select: text; font-variant-numeric: tabular-nums; }
+.duration { gap: 6px; }
+.duration svg { width: .97rem; height: .97rem; }
 .entry-info :deep([data-slot="button"]) { color: var(--muted-foreground); }
-.entry-info :deep([data-slot="button"] svg) { width: 1.18rem; height: 1.18rem; }
-[data-view="recent"] .entry-info { grid-template-columns: auto minmax(0, 1fr) auto; }
+.entry-info :deep([data-slot="button"] svg) { width: 1.16rem; height: 1.16rem; }
+[data-view="recent"] .entry-info { grid-template-columns: minmax(0, 1fr) auto; }
+.favorite[aria-pressed="true"] { color: #e7a129; }
+.favorite[aria-pressed="false"]:not(:focus-visible) { opacity: 0; }
+.site-entry:hover .favorite[aria-pressed="false"] { opacity: 1; }
+.favorite[aria-pressed="true"] svg { animation: mark-favorite var(--motion-control) var(--ease-rebound); }
+@keyframes mark-favorite { from { transform: scale(.74) rotate(-14deg); } }
 [data-view="grid"] .entry-info {
-  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   grid-template-rows: 20px 16px;
   align-content: center;
   min-height: 56px;
 }
-[data-view="grid"] .entry-info > :not(.entry-name, .entry-status, .entry-address) { grid-row: 1 / 3; }
+[data-view="grid"] .identity { display: contents; }
+[data-view="grid"] .site-icon { grid-area: 1 / 1 / 3 / 2; }
+[data-view="grid"] .entry-actions { grid-area: 1 / 4 / 3 / 5; gap: 4px; }
 [data-view="grid"] .entry-name { grid-column: 2 / 4; grid-row: 1; }
 [data-view="grid"] .entry-status, [data-view="grid"] .entry-address {
   grid-row: 2;
   font-size: .82rem;
-  color: var(--muted-foreground);
 }
 [data-view="grid"] .entry-status { grid-column: 2; gap: 4px; }
 [data-view="grid"] .entry-address { grid-column: 3; }
-[data-view="grid"] .launch { font-size: .89rem; gap: 4px; }
+[data-view="grid"] .launch { font-size: .89rem; }
+.running-row { grid-template-columns: 1.3fr .65fr 1.2fr 1fr auto; }
 [data-view="list"] .entry-info {
-  grid-template-columns: auto minmax(0, 1fr) minmax(5.6rem, .6fr) minmax(7.6rem, 2.5fr) 5.2rem 5.2rem auto;
-  column-gap: 16px;
   padding-inline: 0;
   min-height: 48px;
   font-size: .92rem;
 }
-[data-view="list"] .entry-info > :last-child { grid-column: 7; }
-[data-view="list"] .entry-status { gap: 8px; }
+[data-view="list"] .entry-actions { gap: 12px; }
 [data-view="list"] + [data-view="list"] { box-shadow: inset 0 1px var(--border); }
 [data-view="list"] .entry-name { font-size: .97rem; }
-[data-view="list"] .entry-status { color: var(--muted-foreground); }
-[data-view="list"] .text-action { font-size: .9rem; }
-/* 窄卡片收紧信息栏的空白，留出预览高度，保留站名、端口和操作。 */
+[data-view="list"] .text-action { font-size: .9rem; min-width: 4.8rem; }
+/* 默认窗口下让 12 条示例记录在同一页内完整显示。 */
+@media (max-height: 840px) {
+  [data-view="list"] .library-row { min-height: 44px; }
+}
+/* 窄卡片优先保留名称、端口和常用操作。 */
 @container (max-width: 21rem) {
   [data-view="recent"] .entry-info { min-height: 40px; }
   [data-view="grid"] .entry-info { min-height: 52px; padding-inline: 4px 0; column-gap: 4px; }
@@ -175,33 +217,24 @@ const sites = useSitesStore();
   .launch { padding-inline: .2rem; }
 }
 @container (max-width: 20.5rem) {
-  .entry-address span { display: none; }
+  [data-view="grid"] .entry-address span { display: none; }
 }
 @media (max-width: 900px) {
-  [data-view="list"] .entry-info {
-    grid-template-columns: auto minmax(0, 1fr) 5.5rem 8.5rem 4.8rem 4.8rem auto;
-    gap: 8px;
-  }
+  .running-row { grid-template-columns: minmax(0, 1fr) 5.2rem 7.4rem 6.2rem auto; }
+  [data-view="list"] .entry-actions { gap: 4px; }
+  [data-view="list"] .text-action { min-width: 4rem; padding-inline: 4px; }
   [data-view="list"] .entry-status { gap: 4px; }
-  [data-view="recent"] .entry-name { font-size: .98rem; }
+  [data-view="recent"] .entry-name { font-size: .95rem; }
+  [data-view="recent"] .entry-info { gap: 4px; padding-inline: 4px 0; }
+  [data-view="recent"] .identity { gap: 4px; }
 }
 @media (max-width: 700px) {
-  [data-view="list"] .entry-info { gap: .45rem; }
+  .running-row { grid-template-columns: minmax(0, 1fr) 5rem 7rem 5.5rem auto; }
   [data-view="list"] .entry-name { font-size: .94rem; }
+  .duration { gap: 3px; }
 }
 @media (max-width: 579px) {
-  [data-view="list"] .entry-info {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-rows: 1.45rem 1.2rem;
-    row-gap: 0;
-    min-height: 3.8rem;
-    align-content: center;
-  }
-  [data-view="list"] .site-icon { grid-area: 1 / 1 / 3 / 2; }
-  [data-view="list"] .entry-name { grid-area: 1 / 2; }
-  [data-view="list"] .entry-status { grid-area: 2 / 2; font-size: .83rem; }
-  [data-view="list"] .launch { grid-area: 1 / 3 / 3 / 4; }
-  [data-view="list"] .entry-info > :last-child { grid-area: 1 / 4 / 3 / 5; }
-  [data-view="list"] .entry-address, [data-view="list"] .stop { display: none; }
+  .running-row { grid-template-columns: minmax(0, 1fr) 6rem auto; }
+  .running-row .entry-status, .running-row .entry-address, [data-view="list"] .stop { display: none; }
 }
 </style>

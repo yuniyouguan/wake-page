@@ -34,6 +34,12 @@ function focusControl(panel: HTMLElement) {
   panel.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
 }
 
+/** 弹窗和抽屉关闭时优先回到入口。入口已被移除时，回到当前页面选中的筛选项。 */
+export function siteFocusTarget(trigger: HTMLElement | null) {
+  return trigger?.isConnected ? trigger
+    : document.querySelector<HTMLElement>('.page-scroll:not([inert]) .filters [aria-checked="true"]');
+}
+
 /** 管理网站弹窗的来源、原位切换和焦点，DOM 引用只在本次弹窗期间有效。 */
 export function useSiteDialogMotion() {
   /** 预览、搜索和添加共用同一个弹层。 */
@@ -62,13 +68,10 @@ export function useSiteDialogMotion() {
 
   /** 从菜单打开时恢复到更多按钮。筛选移除了当前网站时，回到选中的筛选项。 */
   function onClose(event: Event) {
-    if (trigger) {
-      const target = trigger.isConnected ? trigger
-        : document.querySelector<HTMLElement>('.page-scroll:not([inert]) .filters [aria-checked="true"]');
-      if (target) {
-        event.preventDefault();
-        target.focus({ preventScroll: true });
-      }
+    const target = trigger && siteFocusTarget(trigger);
+    if (target) {
+      event.preventDefault();
+      target.focus({ preventScroll: true });
     }
     trigger = card = panel = null;
     origin = undefined;

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /** @file 自绘标题栏。空白区域交给 Tauri 拖动，交互控件独立接收鼠标事件。 */
 import { Check, Copy, LayoutGrid, Moon, Search, Settings, Sun } from "@lucide/vue";
+import { useEventListener } from "@vueuse/core";
 import {
   DropdownMenuItem, DropdownMenuSeparator, RadioGroupItem, RadioGroupRoot, Separator,
 } from "reka-ui";
-import { nextTick, onMounted, onUnmounted } from "vue";
+import { nextTick } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import AppMenu from "@/components/AppMenu.vue";
@@ -20,6 +21,8 @@ const { t } = useI18n();
 const preferences = usePreferencesStore();
 /** 打开共享的网站搜索窗口。 */
 const sites = useSitesStore();
+/** 按路由名生成导航，链接与对应的翻译键使用同一标识。 */
+const navigation = { home: LayoutGrid, sites: Copy };
 /** 主题选项使用同一组按钮，支持方向键选择。 */
 const themes = { light: Sun, dark: Moon };
 /** 在任何语言界面中保留语言自己的写法。 */
@@ -75,15 +78,11 @@ async function switchTheme(theme: Theme, event: MouseEvent) {
 }
 
 /** 在任一页面使用快捷键搜索。 */
-function handleSearchKey(event: KeyboardEvent) {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !sites.dialog) {
-    event.preventDefault();
-    sites.dialog = "search";
-  }
-}
-
-onMounted(() => window.addEventListener("keydown", handleSearchKey));
-onUnmounted(() => window.removeEventListener("keydown", handleSearchKey));
+useEventListener("keydown", event => {
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+  event.preventDefault();
+  if (!sites.dialog && !sites.drawer) sites.dialog = "search";
+});
 </script>
 
 <template>
@@ -95,11 +94,11 @@ onUnmounted(() => window.removeEventListener("keydown", handleSearchKey));
 
     <nav class="segments" :aria-label="t('app.nav')">
       <SelectionPill :value="$route.path" />
-      <RouterLink to="/" :aria-label="t('nav.home')" :title="t('nav.home')">
-        <LayoutGrid /><span>{{ t("nav.home") }}</span>
-      </RouterLink>
-      <RouterLink to="/sites" :aria-label="t('nav.sites')" :title="t('nav.sites')">
-        <Copy /><span>{{ t("nav.sites") }}</span>
+      <RouterLink
+        v-for="(icon, name) in navigation" :key="name" :to="{ name }"
+        :aria-label="t('nav.' + name)" :title="t('nav.' + name)"
+      >
+        <component :is="icon" /><span>{{ t("nav." + name) }}</span>
       </RouterLink>
     </nav>
 

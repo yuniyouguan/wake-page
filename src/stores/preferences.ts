@@ -1,4 +1,6 @@
+import { usePreferredDark } from "@vueuse/core";
 import { defineStore } from "pinia";
+import { computed, ref } from "vue";
 import type { Locale } from "@/i18n";
 
 /** 本机保存用户语言偏好的键名。 */
@@ -9,9 +11,6 @@ const themeKey = "wakepage.theme";
 
 /** 窗口可使用的两种配色。 */
 export type Theme = "light" | "dark";
-
-/** 浏览器和 WebView 都通过此媒体查询报告系统外观。 */
-export const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
 
 /** 读取手动主题，未选择时由系统决定当前配色。 */
 function initialTheme(): Theme | null {
@@ -27,32 +26,28 @@ function initialLocale(): Locale {
 }
 
 /** 统一管理当前设备上的应用偏好。 */
-export const usePreferencesStore = defineStore("preferences", {
-  state: () => ({
-    /** 当前界面使用的语言。 */
-    locale: initialLocale(),
-    /** 用户明确指定的主题，空值代表自动。 */
-    selectedTheme: initialTheme(),
-    /** 系统当前是否使用深色。 */
-    systemDark: systemTheme.matches,
-  }),
-  getters: {
-    /** 展示给页面和标题栏的实际主题。 */
-    theme(state): Theme {
-      return state.selectedTheme ?? (state.systemDark ? "dark" : "light");
-    },
-  },
-  actions: {
-    /** 切换界面语言并保留选择，供下次启动时使用。 */
-    setLocale(locale: Locale) {
-      this.locale = locale;
-      localStorage.setItem(localeKey, locale);
-    },
-    /** 切换外观，也可以清除手动选择并重新跟随系统。 */
-    setTheme(theme: Theme | null) {
-      this.selectedTheme = theme;
-      if (theme) localStorage.setItem(themeKey, theme);
-      else localStorage.removeItem(themeKey);
-    },
-  },
+export const usePreferencesStore = defineStore("preferences", () => {
+  /** 当前界面使用的语言。 */
+  const locale = ref(initialLocale());
+  /** 用户明确指定的主题，空值代表自动。 */
+  const selectedTheme = ref(initialTheme());
+  /** 自动模式下跟随浏览器或 WebView 报告的系统外观。 */
+  const systemDark = usePreferredDark();
+  /** 页面和标题栏显示相同的实际主题。 */
+  const theme = computed<Theme>(() => selectedTheme.value ?? (systemDark.value ? "dark" : "light"));
+
+  /** 切换界面语言并保留选择，供下次启动时使用。 */
+  function setLocale(value: Locale) {
+    locale.value = value;
+    localStorage.setItem(localeKey, value);
+  }
+
+  /** 切换外观，也可以清除手动选择并重新跟随系统。 */
+  function setTheme(value: Theme | null) {
+    selectedTheme.value = value;
+    if (value === null) localStorage.removeItem(themeKey);
+    else localStorage.setItem(themeKey, value);
+  }
+
+  return { locale, selectedTheme, theme, setLocale, setTheme };
 });

@@ -27,7 +27,8 @@ export function useSiteCapacity() {
       const columns = Number(styles.getPropertyValue("--site-columns"));
       const gap = parseFloat(styles.rowGap);
       // 用滚动区内的布局尺寸，避免滚动偏移和弹窗背后的视觉缩放影响行数。
-      const available = viewport.clientHeight - region.offsetTop - below.offsetHeight;
+      const header = items.querySelector<HTMLElement>(".list-heading");
+      const available = viewport.clientHeight - region.offsetTop - below.offsetHeight - (header?.offsetHeight ?? 0);
       const image = first.querySelector<HTMLElement>(".thumbnail");
       const fixed = first.offsetHeight - (image?.offsetHeight ?? 0);
       // 快照最多裁到 2:1。空间更紧时减少一行，列表模式则只计算行高。

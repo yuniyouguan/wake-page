@@ -6,19 +6,39 @@ import {
 } from "reka-ui";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import type { Site } from "@/stores/sites";
+import { useRouter } from "vue-router";
+import { trafficTotals } from "@/lib/siteExamples";
+import { type Metric, type Site, useSitesStore } from "@/stores/sites";
 
-/** 参与当前统计的网站。 */
-const props = defineProps<{ sites: Site[] }>();
+/** 选中网站时只汇总它的流量和运行状态。 */
+const props = defineProps<{ selected?: Site }>();
+/** 访问趋势与管理页共用同一批示例记录。 */
+const sites = useSitesStore();
+/** 从数量卡片进入与数字一致的网站列表。 */
+const router = useRouter();
 /** 指标名称。 */
 const { t } = useI18n();
 /** 汇总筛选后的示例数据。 */
-const metrics = computed(() => [
-  { id: "visitors", icon: Users, value: props.sites.reduce((sum, site) => sum + site.visitors, 0) },
-  { id: "views", icon: Eye, art: "/views.webp", value: props.sites.reduce((sum, site) => sum + site.views, 0) },
-  { id: "running", icon: Activity, art: "/pulse.webp", value: props.sites.filter(site => site.running).length },
-  { id: "total", icon: Copy, art: "/windows.webp", value: props.sites.length },
-]);
+const metrics = computed(() => {
+  const scope = props.selected ? [props.selected] : sites.sites;
+  const { visitors, views } = trafficTotals(scope);
+  const running = props.selected ? Number(sites.running.includes(props.selected)) : sites.running.length;
+  return [
+    { id: "visitors", icon: Users, art: "", value: visitors },
+    { id: "views", icon: Eye, art: "/views.webp", value: views },
+    { id: "running", icon: Activity, art: "/pulse.webp", value: running },
+    { id: "total", icon: Copy, art: "/windows.webp", value: scope.length },
+  ] as const;
+});
+
+/** 统计卡保留当前选中的网站范围，避免点击后跳回全部网站。 */
+function drillDown(id: Metric | "running" | "total") {
+  if (id === "visitors" || id === "views") {
+    sites.details(props.selected, "traffic", id);
+  } else {
+    router.push({ name: "sites", query: { status: id === "running" ? id : undefined, site: props.selected?.id } });
+  }
+}
 </script>
 
 <template>
@@ -26,10 +46,11 @@ const metrics = computed(() => [
     <div v-for="stat in metrics" :key="stat.id" class="surface metric" :class="stat.id">
       <dt>
         <component :is="stat.icon" />
+        {{ t("home." + stat.id) }}
         <TooltipProvider v-if="stat.id === 'visitors'" :delay-duration="240">
           <TooltipRoot>
-            <TooltipTrigger as="span" tabindex="0" class="metric-help">
-              {{ t("home.visitors") }} <Info aria-hidden="true" />
+            <TooltipTrigger as="span" tabindex="0" class="metric-help" :aria-label="t('home.visitHint')">
+              <Info aria-hidden="true" />
             </TooltipTrigger>
             <TooltipPortal>
               <TooltipContent class="metric-tip" side="top" :side-offset="3" :collision-padding="8">
@@ -39,9 +60,12 @@ const metrics = computed(() => [
             </TooltipPortal>
           </TooltipRoot>
         </TooltipProvider>
-        <template v-else>{{ t("home." + stat.id) }}</template>
       </dt>
-      <dd>{{ stat.value }}</dd>
+      <dd>
+        <button :aria-label="t('home.' + stat.id) + ' ' + stat.value" @click="drillDown(stat.id)">
+          {{ stat.value }}
+        </button>
+      </dd>
       <img v-if="stat.art" :src="stat.art" alt="" />
     </div>
   </dl>
@@ -63,11 +87,17 @@ const metrics = computed(() => [
   justify-content: space-between;
   padding: 16px;
   overflow: hidden;
+  transition: translate var(--motion-control) var(--ease-out-soft), box-shadow var(--motion-color);
 }
+.metric:has(button:hover) { translate: 0 -2px; box-shadow: var(--card-shadow), 0 6px 14px var(--hover); }
+.metric:has(button:active) { translate: 0 0; transition-duration: var(--motion-press); }
+.metric:has(button:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.metric button { letter-spacing: inherit; outline: none; }
+.metric button::after { content: ""; position: absolute; inset: 0; }
 .metric dt { display: flex; align-items: center; gap: 8px; font-size: .93rem; font-weight: 500; }
 .metric:not(.visitors) dt { color: var(--muted-foreground); }
 .metric dt svg { width: 1.16rem; height: 1.16rem; }
-.metric-help { display: inline-flex; align-items: center; gap: 4px; cursor: help; border-radius: 3px; }
+.metric-help { position: relative; z-index: 1; display: inline-flex; margin-left: -4px; cursor: help; border-radius: 3px; }
 .metric-help:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
 .metric dt .metric-help svg { width: 1em; height: 1em; opacity: .8; }
 /* 说明浮在卡片外，箭头与缩放原点始终跟随指标名称。 */
@@ -93,6 +123,7 @@ const metrics = computed(() => [
 }
 .metric > img {
   position: absolute;
+  pointer-events: none;
   right: 7%;
   bottom: 18%;
   width: 32%;
