@@ -2,11 +2,12 @@
 /** @file 网站配置草稿。只有保存时才更新管理列表、统计入口与工作台。 */
 import { Check, ChevronDown, ScanSearch, Trash2 } from "@lucide/vue";
 import { DropdownMenuItem, RadioGroupItem, RadioGroupRoot } from "reka-ui";
-import { computed, reactive, ref, watch } from "vue";
+import { computed, reactive, ref, toRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import AppMenu from "@/components/AppMenu.vue";
 import SelectionPill from "@/components/SelectionPill.vue";
 import { Button } from "@/components/ui/button";
+import { useProjectInspection } from "@/composables/useProjectInspection";
 import { categories, defaultCommands, type Site } from "@/lib/siteExamples";
 import { siteName, useSitesStore } from "@/stores/sites";
 
@@ -20,13 +21,15 @@ const { t } = useI18n();
 const { folder, category, port, command, openMode, type } = props.site;
 /** 预填当前语言下的网站名。 */
 const draft = reactive({ name: siteName(props.site), folder, category, port, command, openMode, type });
+/** 检查只更新编辑草稿，保存后才应用到当前预览。 */
+const { desktop, checking, error, inspect } = useProjectInspection(toRef(draft, "folder"));
 /** 运行中不能修改服务类型、命令和端口。 */
 const running = computed(() => !!props.site.startedAt);
 /** 移除前在原处给出确认。 */
 const confirming = ref(false);
 /** 保存和识别在原处反馈结果。 */
 const notice = ref("");
-defineExpose({ notice });
+defineExpose({ notice, checking });
 watch(draft, () => { notice.value = ""; }, { flush: "sync" });
 
 /** 切换类型时只替换默认命令，保留手动输入的内容。 */
@@ -35,14 +38,24 @@ function selectType(value: Site["type"]) {
   draft.type = value;
 }
 
-/** 仅演示识别结果，不从路径猜测本地文件内容。 */
-function detect() {
-  selectType(type);
-  notice.value = t("detail.detected", { type });
+/** 桌面端读取真实主页，只有浏览器保留示例项目的演示结果。 */
+async function detect() {
+  if (!desktop) {
+    selectType(type);
+    notice.value = t("detail.detected", { type });
+    return;
+  }
+  notice.value = "";
+  const site = await inspect();
+  if (!site) return;
+  selectType("HTML");
+  if (!draft.name.trim()) draft.name = site.name;
+  notice.value = t("inspection.found");
 }
 
 /** 未改过的示例名继续跟随语言切换。 */
 function save() {
+  if (checking.value) return;
   const site = props.site;
   const name = draft.name.trim();
   if (draft.port !== site.port) site.failedPort = undefined;
@@ -75,14 +88,15 @@ function save() {
           </AppMenu>
         </div>
       </div>
-      <label>{{ t("dialogs.folder") }}<input v-model="draft.folder" :placeholder="t('dialogs.folderExample')" /></label>
+      <label>{{ t("dialogs.folder") }}<input v-model="draft.folder" :readonly="checking" :aria-invalid="!!error" :placeholder="t('dialogs.folderExample')" /></label>
+      <small v-if="error" role="alert" class="text-destructive">{{ error }}</small>
     </fieldset>
 
     <fieldset>
       <legend>{{ t("detail.launch") }}</legend>
       <div class="type-row">
         <RadioGroupRoot
-          :model-value="draft.type" :disabled="running" class="segments compact-tabs"
+          :model-value="draft.type" :disabled="running || checking" class="segments compact-tabs"
           orientation="horizontal" :aria-label="t('sites.type')"
         >
           <SelectionPill :value="draft.type" />
@@ -90,8 +104,8 @@ function save() {
             {{ item }}
           </RadioGroupItem>
         </RadioGroupRoot>
-        <Button variant="ghost" type="button" :disabled="running" @click="detect">
-          <ScanSearch data-icon="inline-start" /> {{ t("detail.detect") }}
+        <Button variant="ghost" type="button" :disabled="running || checking || (desktop && !draft.folder.trim())" @click="detect">
+          <ScanSearch data-icon="inline-start" /> {{ t(checking ? "inspection.checking" : "detail.detect") }}
         </Button>
       </div>
       <div class="pair">

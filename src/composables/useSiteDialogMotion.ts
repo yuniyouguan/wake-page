@@ -81,7 +81,10 @@ export function useSiteDialogMotion() {
   watch(() => sites.dialog, (next, previous) => {
     if (!previous && (next === "add" || next === "search")) entry.value = next;
     if (!panel) {
-      if (next && typeof next === "object") {
+      // 在另一弹窗退场时按 Ctrl+K，原焦点即将卸载，搜索关闭后回到放大镜。
+      if (next === "search" && document.activeElement?.closest('[role="dialog"]')) {
+        trigger = document.querySelector(".title-bar .search-sites");
+      } else if (next && typeof next === "object") {
         trigger = document.querySelector<HTMLElement>('.site-entry button:is(:focus, [aria-expanded="true"])');
         card = trigger?.closest<HTMLElement>('.site-entry:not([data-view="list"])') ?? null;
         origin = card?.getBoundingClientRect();

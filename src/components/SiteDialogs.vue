@@ -1,6 +1,7 @@
 <script setup lang="ts">
-/** @file 搜索、模拟添加与网站快照共用的弹窗容器。 */
+/** @file 搜索、静态入口检测、预览添加与网站快照共用的弹窗容器。 */
 import { ArrowUpRight, Check, PanelsTopLeft, Plus, Search, X } from "@lucide/vue";
+import { isTauri } from "@tauri-apps/api/core";
 import { useTimeoutFn } from "@vueuse/core";
 import {
   DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle,
@@ -9,6 +10,7 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import AddSiteForm from "@/components/AddSiteForm.vue";
 import SiteIcon from "@/components/SiteIcon.vue";
 import { useSiteDialogMotion } from "@/composables/useSiteDialogMotion";
 import { siteAddress, siteName, useSitesStore } from "@/stores/sites";
@@ -27,8 +29,6 @@ const preview = computed(() => typeof panel.value === "object" ? panel.value : n
 const query = ref("");
 /** 待添加的网站名称。 */
 const name = ref("");
-/** 待展示的本地项目路径。 */
-const folder = ref("");
 /** 允许按显示名称或本机端口过滤。 */
 const results = computed(() => sites.search(query.value));
 
@@ -38,8 +38,9 @@ const { start: dismissLater, stop: cancelDismiss } = useTimeoutFn(() => {
 }, 1200, { immediate: false });
 
 /** 先添加网站，再展示本次提交的结果，等待期间表单已移除。 */
-function submitSite() {
-  sites.add(name.value, folder.value);
+function submitSite(siteName: string, folder: string) {
+  name.value = siteName;
+  sites.add(siteName, folder);
   dismissLater();
 }
 
@@ -49,7 +50,6 @@ watch(() => sites.dialog, (next, previous) => {
   cancelDismiss();
   query.value = "";
   name.value = "";
-  folder.value = "";
 });
 </script>
 
@@ -91,30 +91,11 @@ watch(() => sites.dialog, (next, previous) => {
                 <p v-if="!results.length">{{ t("sites.empty") }}</p>
               </ScrollArea>
             </template>
-            <template v-else-if="panel === 'add'">
-              <DialogTitle>{{ t("sites.add") }}</DialogTitle>
-              <DialogDescription>{{ t("dialogs.addHint") }}</DialogDescription>
-              <form @submit.prevent="submitSite">
-                <label>
-                  {{ t("sites.name") }}
-                  <input v-model.trim="name" :placeholder="t('dialogs.nameExample')" required />
-                </label>
-                <label>
-                  {{ t("dialogs.folder") }}
-                  <input v-model.trim="folder" :placeholder="t('dialogs.folderExample')" />
-                </label>
-                <div class="flex justify-end gap-2">
-                  <DialogClose as-child>
-                    <Button variant="ghost" type="button">{{ t("dialogs.cancel") }}</Button>
-                  </DialogClose>
-                  <Button :disabled="!name" type="submit">{{ t("sites.add") }}</Button>
-                </div>
-              </form>
-            </template>
+            <AddSiteForm v-else-if="panel === 'add'" @add="submitSite" />
             <div v-else-if="panel === 'added'" class="add-result" role="status">
               <span aria-hidden="true"><Check /></span>
               <div class="min-w-0">
-                <DialogTitle>{{ t("dialogs.added") }}</DialogTitle>
+                <DialogTitle>{{ t(isTauri() ? "inspection.added" : "dialogs.added") }}</DialogTitle>
                 <DialogDescription class="truncate">{{ name }}</DialogDescription>
               </div>
             </div>

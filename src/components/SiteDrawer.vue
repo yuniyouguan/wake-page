@@ -117,7 +117,7 @@ function restoreFocus(event: Event) {
               <Play data-icon="inline-start" /> {{ t(site.failedPort ? "sites.retry" : "sites.start") }}
             </Button>
           </template>
-          <Button v-if="site && panel.tab === 'settings'" type="submit" form="edit-site">
+          <Button v-if="site && panel.tab === 'settings'" type="submit" form="edit-site" :disabled="settings?.checking">
             {{ t("detail.save") }}
           </Button>
         </footer>

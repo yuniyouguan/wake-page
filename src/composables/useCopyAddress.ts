@@ -1,24 +1,13 @@
-import { useTimeoutFn } from "@vueuse/core";
-import { ref } from "vue";
+import { useCopyText } from "@/composables/useCopyText";
 import { siteAddress, type Site } from "@/stores/sites";
 
-/** 仅在用户点击时复制显示的地址，保留失败提示以便改为手动复制。 */
+/** 网站菜单和详情页复制同一份可在浏览器打开的完整地址。 */
 export function useCopyAddress() {
-  /** 按钮与菜单在原处显示复制结果。 */
-  const label = ref("sites.copy");
-  /** 连续操作从最后一次反馈重新计时。 */
-  const { start } = useTimeoutFn(() => { label.value = "sites.copy"; }, 1600, { immediate: false });
+  /** 地址复制操作的文案和反馈。 */
+  const { label, copy } = useCopyText("sites.copy");
 
-  /** 等系统剪贴板确认成功再更改文案。 */
-  async function copy(site: Site) {
-    try {
-      await navigator.clipboard.writeText(`http://${siteAddress(site)}`);
-      label.value = "sites.copied";
-    } catch {
-      label.value = "sites.copyFailed";
-    }
-    start();
-  }
+  /** 界面仅显示主机和端口，复制时补上协议。 */
+  const copyAddress = (site: Site) => copy(`http://${siteAddress(site)}`);
 
-  return { label, copy };
+  return { label, copy: copyAddress };
 }

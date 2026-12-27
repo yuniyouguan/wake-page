@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** @file 自绘标题栏。空白区域交给 Tauri 拖动，交互控件独立接收鼠标事件。 */
-import { Check, Copy, LayoutGrid, Moon, Search, Settings, Sun } from "@lucide/vue";
+import { Check, Copy, Globe, LayoutGrid, Moon, Search, Sun } from "@lucide/vue";
 import { useEventListener } from "@vueuse/core";
 import {
   DropdownMenuItem, DropdownMenuSeparator, RadioGroupItem, RadioGroupRoot, Separator,
@@ -10,6 +10,7 @@ import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import AppMenu from "@/components/AppMenu.vue";
 import SelectionPill from "@/components/SelectionPill.vue";
+import SkillInstallButton from "@/components/SkillInstallButton.vue";
 import WindowControls from "@/components/WindowControls.vue";
 import { Button } from "@/components/ui/button";
 import { type Theme, usePreferencesStore } from "@/stores/preferences";
@@ -103,6 +104,7 @@ useEventListener("keydown", event => {
     </nav>
 
     <div class="title-tools" data-tauri-drag-region>
+      <SkillInstallButton />
       <Button
         class="search-sites" variant="ghost" size="icon-lg" :title="t('app.search') + ' (Ctrl+K)'"
         :aria-label="t('app.search')" aria-keyshortcuts="Control+K" @click="sites.dialog = 'search'"
@@ -125,7 +127,7 @@ useEventListener("keydown", event => {
       <AppMenu>
         <template #trigger>
           <Button class="settings" variant="ghost" size="icon-lg" :title="t('app.settings')" :aria-label="t('app.settings')">
-            <Settings />
+            <Globe />
           </Button>
         </template>
         <small>{{ t("app.language") }}</small>
@@ -152,6 +154,7 @@ useEventListener("keydown", event => {
   padding: 0 var(--gutter);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
+  column-gap: 1.2rem;
   align-items: center;
   flex: none;
 }
@@ -192,8 +195,6 @@ nav svg { width: 1.08rem; height: 1.08rem; }
   margin-right: calc(-1 * var(--gutter));
 }
 .title-tools :deep([data-slot="button"] svg) { width: 1.17rem; height: 1.17rem; }
-.settings svg { transition: rotate var(--motion-panel) var(--ease-out-soft); }
-.settings[aria-expanded="true"] svg { rotate: 45deg; }
 .themes {
   --pill-color: var(--switch-active);
   /* 外框和滑块使用同心圆角，1px 描边内再留 1px，避免分数像素让一侧贴边。 */
@@ -215,7 +216,7 @@ nav svg { width: 1.08rem; height: 1.08rem; }
 .themes button[data-state="checked"] { color: var(--switch-text); }
 .caption-divider { width: 1px; height: 1.1rem; margin-left: .4rem; background: currentColor; opacity: .18; }
 @media (max-width: 1000px) {
-  .title-bar { grid-template-columns: 1fr auto auto; gap: 1.2rem; }
+  .title-bar { grid-template-columns: 1fr auto auto; }
   nav a { padding: 0 1rem; }
 }
 @media (max-width: 820px) {

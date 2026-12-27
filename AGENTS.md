@@ -15,6 +15,12 @@ Register TypeScript language packs in `src/i18n/index.ts`. Under `src/i18n/local
 
 Call `usePreferencesStore().setLocale("en")` to switch to English. The action in `src/stores/preferences.ts` saves `wakepage.locale` in `localStorage`. `App.vue` updates Vue I18n, the document language, and the page title.
 
+## 库与框架的用法
+
+- 涉及库、框架或 SDK 的代码，动笔前先查最新官方文档和官方示例，并对照 `pnpm-lock.yaml`、`src-tauri/Cargo.lock` 中项目实际使用的版本。遇到版本差异或弃用提示，再查对应版本的文档、迁移说明和类型定义。
+- 优先采用当前版本支持的官方推荐写法，复用现有组件、SDK 和内置能力。官方方案已经解决的问题，不重复实现协议、状态同步或生命周期管理。需要自定义时，说明官方方案缺少的能力或项目的具体约束。
+- 用实际调用或交互验证关键行为。新版示例与当前版本不兼容时沿用受支持的写法，不为套用示例擅自升级依赖。
+
 ## 简洁表达与消除重复
 
 让同一条业务规则只写一次。遇到几段相似的代码，先分清哪些步骤相同、哪些条件或数据在变化，再选读起来最直接的写法。简化后要能一眼看出执行顺序、结束条件和失败结果，修改规则时也应只需改一处。
