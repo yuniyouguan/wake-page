@@ -125,9 +125,6 @@ const controls = computed(() => runtime.controls(props.site));
   [data-view="grid"] :deep(.site-icon) { margin-right: 4px; }
   .entry-info :deep(.launch) { padding-inline: .2rem; }
 }
-@container (max-width: 20.5rem) {
-  [data-view="grid"] .entry-address span { display: none; }
-}
 @media (max-width: 900px) {
   [data-view="recent"] :deep(.entry-name) { font-size: .95rem; }
   [data-view="recent"] .entry-info { gap: 4px; padding-inline: 4px 0; }
