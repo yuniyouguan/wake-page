@@ -45,6 +45,9 @@ CREATE TABLE IF NOT EXISTS site_services (
     port INTEGER NOT NULL UNIQUE CHECK(port BETWEEN 1 AND 65535),
     serve_scope TEXT NOT NULL CHECK(serve_scope IN ('file', 'directory')),
     allow_lan BOOLEAN NOT NULL DEFAULT FALSE,
+    header_timeout_seconds INTEGER NOT NULL DEFAULT 10 CHECK(header_timeout_seconds BETWEEN 1 AND 300),
+    max_connections INTEGER NOT NULL DEFAULT 64 CHECK(max_connections BETWEEN 1 AND 1024),
+    max_connections_per_peer INTEGER NOT NULL DEFAULT 16 CHECK(max_connections_per_peer BETWEEN 1 AND 64 AND max_connections_per_peer <= max_connections),
     PRIMARY KEY(site_id, service_key)
 );
 

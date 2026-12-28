@@ -23,7 +23,10 @@ beforeEach(() => {
 function record(id: string, order: number | null = null): Site {
   return {
     id, name: "站点" + id, folder: "D:\\临时目录", entry: "index.html",
-    service: { key: "main", driver: "static", scope: "file", port: 5200, allowLan: false },
+    service: {
+      key: "main", driver: "static", scope: "file", port: 5200, allowLan: false,
+      headerTimeoutSeconds: 10, maxConnections: 64, maxConnectionsPerPeer: 16,
+    },
     category: "other", openMode: "browser", favoriteOrder: order,
     lastUsed: null, createdAt: 1, cover: null,
     live: { status: "stopped", runId: null, startedAt: null, url: null, error: null, capture: "idle" },

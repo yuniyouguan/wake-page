@@ -8,6 +8,11 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// 静态服务连接保护的默认值，导入和设置页共用同一套约定。
+pub const DEFAULT_HEADER_TIMEOUT_SECONDS: u32 = 10;
+pub const DEFAULT_MAX_CONNECTIONS: u32 = 64;
+pub const DEFAULT_MAX_CONNECTIONS_PER_PEER: u32 = 16;
+
 /// 选择时的原始路径用于保留授权，不能以识别后的目录代替单文件。
 #[derive(Debug, Clone, Default, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +31,12 @@ pub struct Import {
     pub open_mode: Option<String>,
     /// 是否把静态服务绑定到所有 IPv4 网卡，默认仅回环地址。
     pub allow_lan: Option<bool>,
+    /// 请求头读取超时，单位为秒。
+    pub header_timeout_seconds: Option<u32>,
+    /// 允许的总连接数。
+    pub max_connections: Option<u32>,
+    /// 允许的单 IP 连接数。
+    pub max_connections_per_peer: Option<u32>,
 }
 
 /// 编辑时只提交用户能修改的字段，保留历史和收藏顺序。
@@ -44,6 +55,39 @@ pub struct Update {
     pub path: Option<PathBuf>,
     /// 是否允许局域网访问。运行中由访问配置流程负责重启服务。
     pub allow_lan: Option<bool>,
+    /// 请求头读取超时，单位为秒。
+    pub header_timeout_seconds: Option<u32>,
+    /// 允许的总连接数。
+    pub max_connections: Option<u32>,
+    /// 允许的单 IP 连接数。
+    pub max_connections_per_peer: Option<u32>,
+}
+
+/// 运行中的静态服务网络配置，桌面端和 MCP 共用。
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceOptions {
+    pub allow_lan: bool,
+    pub header_timeout_seconds: u32,
+    pub max_connections: u32,
+    pub max_connections_per_peer: u32,
+}
+
+impl ServiceOptions {
+    /// 连接保护值必须有明确上限，避免设置页或 MCP 意外放大资源占用。
+    pub fn validate(&self) -> Result<()> {
+        if !(1..=300).contains(&self.header_timeout_seconds)
+            || !(1..=1024).contains(&self.max_connections)
+            || !(1..=64).contains(&self.max_connections_per_peer)
+            || self.max_connections_per_peer > self.max_connections
+        {
+            return Err(Issue::new(
+                "INVALID_SERVICE_LIMITS",
+                "请求头超时需为 1-300 秒，总连接数需为 1-1024，单 IP 连接数需为 1-64 且不能超过总连接数。",
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// 单次导入结果可用于区分复用已有记录和新建记录。
@@ -65,6 +109,9 @@ pub struct Service {
     /// 是否绑定 0.0.0.0，默认仅绑定 127.0.0.1。
     #[serde(rename = "allowLan")]
     pub allow_lan: bool,
+    pub header_timeout_seconds: u32,
+    pub max_connections: u32,
+    pub max_connections_per_peer: u32,
 }
 
 /// 供主界面展示的网站配置摘要，不包含高频日志和句柄。
@@ -106,6 +153,30 @@ impl Site {
                 ));
             }
         };
+        let options = ServiceOptions {
+            allow_lan: main.allow_lan,
+            header_timeout_seconds: u32::try_from(main.header_timeout_seconds).map_err(|_| {
+                Issue::database(
+                    "读取请求头超时",
+                    sea_orm::DbErr::Type("header_timeout_seconds".into()),
+                )
+            })?,
+            max_connections: u32::try_from(main.max_connections).map_err(|_| {
+                Issue::database(
+                    "读取总连接数",
+                    sea_orm::DbErr::Type("max_connections".into()),
+                )
+            })?,
+            max_connections_per_peer: u32::try_from(main.max_connections_per_peer).map_err(
+                |_| {
+                    Issue::database(
+                        "读取单 IP 连接数",
+                        sea_orm::DbErr::Type("max_connections_per_peer".into()),
+                    )
+                },
+            )?,
+        };
+        options.validate()?;
         Ok(Self {
             id: row.id,
             name: row.name,
@@ -117,7 +188,10 @@ impl Site {
                 driver: main.driver,
                 port: main.port,
                 scope,
-                allow_lan: main.allow_lan,
+                allow_lan: options.allow_lan,
+                header_timeout_seconds: options.header_timeout_seconds,
+                max_connections: options.max_connections,
+                max_connections_per_peer: options.max_connections_per_peer,
             },
             open_mode: row.open_mode,
             favorite_order: row.favorite_order,

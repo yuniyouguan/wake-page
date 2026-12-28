@@ -79,6 +79,9 @@ async fn occupied_port_can_be_retried_and_directory_assets_are_scoped() {
         port: None,
         path: None,
         allow_lan: None,
+        header_timeout_seconds: None,
+        max_connections: None,
+        max_connections_per_peer: None,
     })
     .await
     .unwrap();
@@ -127,10 +130,23 @@ async fn lan_access_switches_the_listener_scope() {
 
     let first = app.perform(&site.id, Action::Start).await;
     assert_eq!(first.status, Status::Running);
-    app.set_allow_lan(&site.id, true).await.unwrap();
+    app.set_service_options(
+        &site.id,
+        catalog::ServiceOptions {
+            allow_lan: true,
+            header_timeout_seconds: 15,
+            max_connections: 32,
+            max_connections_per_peer: 8,
+        },
+    )
+    .await
+    .unwrap();
     assert!(app.get(&site.id).await.unwrap().site.service.allow_lan);
     let enabled = app.get(&site.id).await.unwrap();
     assert_eq!(enabled.live.status, Status::Running);
+    assert_eq!(enabled.site.service.header_timeout_seconds, 15);
+    assert_eq!(enabled.site.service.max_connections, 32);
+    assert_eq!(enabled.site.service.max_connections_per_peer, 8);
     assert_ne!(enabled.live.run_id, first.run_id);
     assert_eq!(
         client
@@ -142,7 +158,17 @@ async fn lan_access_switches_the_listener_scope() {
             .status(),
         200
     );
-    app.set_allow_lan(&site.id, false).await.unwrap();
+    app.set_service_options(
+        &site.id,
+        catalog::ServiceOptions {
+            allow_lan: false,
+            header_timeout_seconds: 15,
+            max_connections: 32,
+            max_connections_per_peer: 8,
+        },
+    )
+    .await
+    .unwrap();
     let disabled = app.get(&site.id).await.unwrap();
     assert_eq!(disabled.live.status, Status::Running);
     assert_ne!(disabled.live.run_id, enabled.live.run_id);

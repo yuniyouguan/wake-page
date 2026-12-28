@@ -2,7 +2,7 @@
 
 use super::{Library, Operation};
 use crate::{
-    catalog::{self, CategoryDraft, Import, ImportResult, Update, categories},
+    catalog::{self, CategoryDraft, Import, ImportResult, ServiceOptions, Update, categories},
     changes::Change,
     error::{RUNNING, Result},
     history::{self, End},
@@ -37,7 +37,12 @@ impl Library {
         let slot = self.slots.slot(&id)?;
         let _instance = slot.instance.lock().await;
         let moved = draft.path.is_some();
-        let launch_changed = moved || draft.port.is_some() || draft.allow_lan.is_some();
+        let launch_changed = moved
+            || draft.port.is_some()
+            || draft.allow_lan.is_some()
+            || draft.header_timeout_seconds.is_some()
+            || draft.max_connections.is_some()
+            || draft.max_connections_per_peer.is_some();
         if launch_changed && !matches!(slot.snapshot().status, Status::Stopped | Status::Failed) {
             return Err(RUNNING);
         }
@@ -55,25 +60,29 @@ impl Library {
     }
 
     /// 访问范围变更复用写入、停止和恢复流程，桌面与 MCP 共用同一条链路。
-    pub async fn set_allow_lan(
+    pub async fn set_service_options(
         self: &std::sync::Arc<Self>,
         id: &str,
-        allow_lan: bool,
+        options: ServiceOptions,
     ) -> Result<()> {
         let _edit = self.begin_edit()?;
         let slot = self.slots.slot(id)?;
         let mut current = slot.instance.lock().await;
         let site = catalog::get(&self.db, id).await?;
-        if site.service.allow_lan == allow_lan {
+        if site.service.allow_lan == options.allow_lan
+            && site.service.header_timeout_seconds == options.header_timeout_seconds
+            && site.service.max_connections == options.max_connections
+            && site.service.max_connections_per_peer == options.max_connections_per_peer
+        {
             return Ok(());
         }
         if current.is_none() {
-            catalog::update_access(&self.db, id, allow_lan).await?;
+            catalog::update_service_options(&self.db, id, options).await?;
             slot.publish(Phase::Stopped, &self.changes);
             return Ok(());
         }
 
-        catalog::update_access(&self.db, id, allow_lan).await?;
+        catalog::update_service_options(&self.db, id, options).await?;
         let mut op = Operation::new(id);
         op.run_id = current.as_ref().map(|instance| instance.run.id.clone());
         self.stop(&slot, &mut current, End::Stopped, Some(&op.operation_id))

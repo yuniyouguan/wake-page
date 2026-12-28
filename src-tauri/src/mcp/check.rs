@@ -65,18 +65,30 @@ async fn inspect_sample(http: reqwest::Client, url: String) {
     let imported = call("import_site", source).await;
     assert_eq!(imported["created"], true);
     assert_eq!(imported["allowLan"], false);
+    assert_eq!(imported["headerTimeoutSeconds"], 10);
+    assert_eq!(imported["maxConnections"], 64);
+    assert_eq!(imported["maxConnectionsPerPeer"], 16);
     let target = serde_json::json!({"siteId":imported["siteId"]});
     let access = call(
         "set_site_access",
-        serde_json::json!({"siteId":imported["siteId"],"allowLan":true}),
+        serde_json::json!({
+            "siteId": imported["siteId"], "allowLan": true,
+            "headerTimeoutSeconds": 15, "maxConnections": 32, "maxConnectionsPerPeer": 8
+        }),
     )
     .await;
     assert_eq!(access["allowLan"], true);
+    assert_eq!(access["headerTimeoutSeconds"], 15);
+    assert_eq!(access["maxConnections"], 32);
+    assert_eq!(access["maxConnectionsPerPeer"], 8);
     assert_eq!(access["status"], "stopped");
     assert_eq!(
         call(
             "set_site_access",
-            serde_json::json!({"siteId":imported["siteId"],"allowLan":false})
+            serde_json::json!({
+                "siteId": imported["siteId"], "allowLan": false,
+                "headerTimeoutSeconds": 15, "maxConnections": 32, "maxConnectionsPerPeer": 8
+            })
         )
         .await["allowLan"],
         false

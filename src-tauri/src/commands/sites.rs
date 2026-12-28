@@ -2,7 +2,7 @@
 
 use crate::{
     app::{Action, Backend, Summary},
-    catalog::{self, Category, Import, ImportResult, Update},
+    catalog::{self, Category, Import, ImportResult, ServiceOptions, Update},
     error::Result,
     history::{self, Record},
     statistics::{self, Daily},
@@ -61,14 +61,17 @@ pub async fn update_site(state: State<'_, Backend>, input: Update) -> Result<()>
     state.library()?.update(input).await
 }
 
-/// 修改局域网访问范围。运行中的网站会短暂停止并按新范围恢复。
+/// 修改静态服务网络配置。运行中的网站会短暂停止并按新配置恢复。
 #[tauri::command]
 pub async fn set_site_access(
     state: State<'_, Backend>,
     site_id: String,
-    allow_lan: bool,
+    options: ServiceOptions,
 ) -> Result<()> {
-    state.library()?.set_allow_lan(&site_id, allow_lan).await
+    state
+        .library()?
+        .set_service_options(&site_id, options)
+        .await
 }
 
 /// 在停止受管服务后清理登记。

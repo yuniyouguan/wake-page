@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** @file 配置草稿不受日志、运行状态和封面刷新影响。监听范围变更由应用层协调短暂停止与恢复。 */
+/** @file 配置草稿不受日志、运行状态和封面刷新影响。网络配置变更由应用层协调短暂停止与恢复。 */
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
@@ -13,7 +13,7 @@ import PathPicker from "@/components/sites/shared/PathPicker.vue";
 import { useProjectInspection } from "@/features/sites/composables/useProjectInspection";
 import { sitePath } from "@/features/sites/format";
 import { useSitesStore } from "@/features/sites/store";
-import type { Site } from "@/features/sites/types";
+import type { Site, SiteServiceOptions } from "@/features/sites/types";
 import { explain } from "@/lib/issues";
 import { useSitePanelsStore } from "@/stores/sitePanels";
 
@@ -35,6 +35,12 @@ const port = ref(props.site.service.port);
 const allowLan = ref(props.site.service.allowLan);
 /** 已写入原生端的监听范围，用于区分停止状态下的表单草稿。 */
 const persistedAllowLan = ref(props.site.service.allowLan);
+const headerTimeoutSeconds = ref(props.site.service.headerTimeoutSeconds);
+const persistedHeaderTimeoutSeconds = ref(props.site.service.headerTimeoutSeconds);
+const maxConnections = ref(props.site.service.maxConnections);
+const persistedMaxConnections = ref(props.site.service.maxConnections);
+const maxConnectionsPerPeer = ref(props.site.service.maxConnectionsPerPeer);
+const persistedMaxConnectionsPerPeer = ref(props.site.service.maxConnectionsPerPeer);
 /** 本次重新选择的文件或文件夹。 */
 const path = ref(sitePath(props.site));
 /** 仅主动重新定位才改变访问范围。 */
@@ -43,8 +49,8 @@ const relocated = computed(() => path.value !== sitePath(props.site));
 const { project, checking, error, inspect } = useProjectInspection(path);
 /** 明确确认后才移除网站与历史。 */
 const confirming = ref(false);
-/** 运行中切换监听范围前等待用户确认的目标值。 */
-const pendingAllowLan = ref<boolean | null>(null);
+/** 运行中切换网络配置前等待用户确认的目标值。 */
+const pendingServiceOptions = ref<SiteServiceOptions | null>(null);
 const accessDialogOpen = ref(false);
 const accessError = ref("");
 /** 提交期间防止重复保存。 */
@@ -58,39 +64,63 @@ const busy = computed(() => saving.value || checking.value);
 
 /** MCP 或其他窗口写入后更新基线，没有本地草稿时同步开关显示。 */
 watch(() => props.site.service.allowLan, value => {
-  const hasLocalDraft = allowLan.value !== persistedAllowLan.value;
+  const hasLocalDraft = networkChanged.value;
   persistedAllowLan.value = value;
   if (!hasLocalDraft) allowLan.value = value;
 });
+watch(() => props.site.service.headerTimeoutSeconds, value => {
+  const hasLocalDraft = networkChanged.value;
+  persistedHeaderTimeoutSeconds.value = value;
+  if (!hasLocalDraft) headerTimeoutSeconds.value = value;
+});
+watch(() => props.site.service.maxConnections, value => {
+  const hasLocalDraft = networkChanged.value;
+  persistedMaxConnections.value = value;
+  if (!hasLocalDraft) maxConnections.value = value;
+});
+watch(() => props.site.service.maxConnectionsPerPeer, value => {
+  const hasLocalDraft = networkChanged.value;
+  persistedMaxConnectionsPerPeer.value = value;
+  if (!hasLocalDraft) maxConnectionsPerPeer.value = value;
+});
+
+const networkOptions = computed<SiteServiceOptions>(() => ({
+  allowLan: allowLan.value,
+  headerTimeoutSeconds: headerTimeoutSeconds.value,
+  maxConnections: maxConnections.value,
+  maxConnectionsPerPeer: maxConnectionsPerPeer.value,
+}));
+const networkChanged = computed(() =>
+  allowLan.value !== persistedAllowLan.value
+  || headerTimeoutSeconds.value !== persistedHeaderTimeoutSeconds.value
+  || maxConnections.value !== persistedMaxConnections.value
+  || maxConnectionsPerPeer.value !== persistedMaxConnectionsPerPeer.value,
+);
 
 /** 停止状态沿用保存按钮，运行状态在确认后立即重启并提交。 */
-function requestLanAccessChange(value: boolean) {
-  if (!locked.value) {
-    allowLan.value = value;
-    return;
-  }
-  pendingAllowLan.value = value;
-  accessError.value = "";
-  accessDialogOpen.value = true;
-}
-
 function cancelLanAccessChange() {
   accessDialogOpen.value = false;
-  pendingAllowLan.value = null;
+  pendingServiceOptions.value = null;
   accessError.value = "";
 }
 
 async function confirmLanAccessChange() {
-  const value = pendingAllowLan.value;
-  if (value === null) return;
+  const options = pendingServiceOptions.value;
+  if (options === null) return;
   saving.value = true;
   accessError.value = "";
   try {
-    await sites.setAccess(props.site.id, value);
-    allowLan.value = value;
-    persistedAllowLan.value = value;
+    await sites.setAccess(props.site.id, options);
+    allowLan.value = options.allowLan;
+    persistedAllowLan.value = options.allowLan;
+    headerTimeoutSeconds.value = options.headerTimeoutSeconds;
+    persistedHeaderTimeoutSeconds.value = options.headerTimeoutSeconds;
+    maxConnections.value = options.maxConnections;
+    persistedMaxConnections.value = options.maxConnections;
+    maxConnectionsPerPeer.value = options.maxConnectionsPerPeer;
+    persistedMaxConnectionsPerPeer.value = options.maxConnectionsPerPeer;
     accessDialogOpen.value = false;
-    pendingAllowLan.value = null;
+    pendingServiceOptions.value = null;
     notice.value = t("detail.saved");
   } catch (cause) {
     accessError.value = explain(cause);
@@ -109,13 +139,28 @@ async function submit(action: "save" | "remove") {
       panels.drawer = null;
       return;
     }
+    if (locked.value && networkChanged.value) {
+      pendingServiceOptions.value = networkOptions.value;
+      accessError.value = "";
+      accessDialogOpen.value = true;
+      return;
+    }
     await sites.updateSettings({
       id: props.site.id, name: name.value, category: category.value,
       port: port.value !== props.site.service.port ? port.value : undefined,
       path: relocated.value ? path.value : undefined,
       allowLan: allowLan.value !== persistedAllowLan.value ? allowLan.value : undefined,
+      headerTimeoutSeconds: headerTimeoutSeconds.value !== persistedHeaderTimeoutSeconds.value
+        ? headerTimeoutSeconds.value : undefined,
+      maxConnections: maxConnections.value !== persistedMaxConnections.value
+        ? maxConnections.value : undefined,
+      maxConnectionsPerPeer: maxConnectionsPerPeer.value !== persistedMaxConnectionsPerPeer.value
+        ? maxConnectionsPerPeer.value : undefined,
     });
     persistedAllowLan.value = allowLan.value;
+    persistedHeaderTimeoutSeconds.value = headerTimeoutSeconds.value;
+    persistedMaxConnections.value = maxConnections.value;
+    persistedMaxConnectionsPerPeer.value = maxConnectionsPerPeer.value;
     error.value = "";
     notice.value = t("detail.saved");
   } catch (cause) {
@@ -163,9 +208,24 @@ defineExpose({ busy: computed(() => busy.value || confirming.value), notice });
         </div>
         <Switch
           :model-value="allowLan" aria-describedby="site-lan-access-hint" :disabled="busy"
-          @update:model-value="requestLanAccessChange"
+          @update:model-value="allowLan = $event"
         />
       </div>
+      <label>
+        {{ t("detail.headerTimeout") }}
+        <input v-model.number="headerTimeoutSeconds" :disabled="busy" type="number" min="1" max="300" required />
+        <small class="subtle">{{ t("detail.headerTimeoutHint") }}</small>
+      </label>
+      <label>
+        {{ t("detail.maxConnections") }}
+        <input v-model.number="maxConnections" :disabled="busy" type="number" min="1" max="1024" required />
+        <small class="subtle">{{ t("detail.maxConnectionsHint") }}</small>
+      </label>
+      <label>
+        {{ t("detail.maxConnectionsPerPeer") }}
+        <input v-model.number="maxConnectionsPerPeer" :disabled="busy" type="number" min="1" max="64" required />
+        <small class="subtle">{{ t("detail.maxConnectionsPerPeerHint") }}</small>
+      </label>
     </fieldset>
   </form>
   <p v-if="error" role="alert" class="mt-3 text-destructive">{{ error }}</p>
@@ -185,13 +245,13 @@ defineExpose({ busy: computed(() => busy.value || confirming.value), notice });
     <AlertDialogPortal>
       <AlertDialogOverlay class="access-dialog-overlay" />
       <AlertDialogContent class="access-dialog">
-        <AlertDialogTitle>{{ t("detail.lanAccessConfirmTitle") }}</AlertDialogTitle>
-        <AlertDialogDescription>{{ t("detail.lanAccessConfirm") }}</AlertDialogDescription>
+        <AlertDialogTitle>{{ t("detail.networkConfirmTitle") }}</AlertDialogTitle>
+        <AlertDialogDescription>{{ t("detail.networkConfirm") }}</AlertDialogDescription>
         <p v-if="accessError" role="alert" class="text-destructive">{{ accessError }}</p>
         <div class="access-dialog-actions">
           <Button type="button" variant="ghost" :disabled="saving" @click="cancelLanAccessChange">{{ t("dialogs.cancel") }}</Button>
           <Button type="button" :disabled="saving" @click="confirmLanAccessChange">
-            {{ t(saving ? "detail.restarting" : "detail.lanAccessConfirmAction") }}
+            {{ t(saving ? "detail.restarting" : "detail.networkConfirmAction") }}
           </Button>
         </div>
       </AlertDialogContent>

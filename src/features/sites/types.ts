@@ -11,6 +11,12 @@ export interface SiteService {
   port: number;
   /** 绑定 0.0.0.0 允许同一局域网设备访问。 */
   allowLan: boolean;
+  /** 请求头读取超时，单位为秒。 */
+  headerTimeoutSeconds: number;
+  /** 静态服务允许的总连接数。 */
+  maxConnections: number;
+  /** 单个 IP 允许的并发连接数。 */
+  maxConnectionsPerPeer: number;
 }
 
 /** 持久化网站信息，由原生端从网站和主服务配置组装。 */
@@ -63,6 +69,9 @@ export interface ImportSite {
   port?: number;
   /** 是否允许局域网访问，默认关闭。 */
   allowLan?: boolean;
+  headerTimeoutSeconds?: number;
+  maxConnections?: number;
+  maxConnectionsPerPeer?: number;
 }
 
 /** 只读检测结果，不含登记后的端口、收藏与运行状态。 */
@@ -89,4 +98,10 @@ export type SiteSettingsDraft = Pick<SiteConfig, "id" | "name" | "category"> & {
   path?: string;
   /** 仅在用户切换局域网访问时传入。 */
   allowLan?: boolean;
+  headerTimeoutSeconds?: number;
+  maxConnections?: number;
+  maxConnectionsPerPeer?: number;
 };
+
+/** 运行中的静态服务网络配置，桌面端和 MCP 共用同一组字段。 */
+export type SiteServiceOptions = Pick<SiteService, "allowLan" | "headerTimeoutSeconds" | "maxConnections" | "maxConnectionsPerPeer">;
