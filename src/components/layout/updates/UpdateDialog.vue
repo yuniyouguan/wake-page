@@ -11,7 +11,7 @@ import { useUpdatesStore } from "@/features/updates/store";
 const ReleaseNotes = defineAsyncComponent(() => import("@/components/layout/updates/ReleaseNotes.vue"));
 const { t } = useI18n();
 const updates = useUpdatesStore();
-const { available, checking, progress, error } = storeToRefs(updates);
+const { available, notes, checking, progress, error } = storeToRefs(updates);
 const download = computed(() => progress.value?.phase === "downloading" ? progress.value : undefined);
 const percent = computed(() => {
   const item = download.value;
@@ -25,12 +25,12 @@ const percent = computed(() => {
     <div>
       <DialogTitle v-if="available">{{ t("updates.available") }} <span>v{{ available.version }}</span></DialogTitle>
       <DialogTitle v-else>{{ t("updates.title") }}</DialogTitle>
-      <DialogDescription v-if="available" :class="{ 'sr-only': !available.notes }">{{ t("updates.notes") }}</DialogDescription>
+      <DialogDescription v-if="available" :class="{ 'sr-only': !notes }">{{ t("updates.notes") }}</DialogDescription>
       <DialogDescription v-else>WakePage v{{ version }}</DialogDescription>
     </div>
   </div>
 
-  <ReleaseNotes v-if="available?.notes" :notes="available.notes" />
+  <ReleaseNotes v-if="notes" :notes="notes" />
 
   <div class="update-status" role="status">
     <span v-if="!updates.supported">{{ t("settings.windowsOnly") }}</span>

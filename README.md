@@ -1,72 +1,82 @@
 # WakePage · 唤页
 
-WakePage 是一款 Windows 本地网页启动器。把 AI 生成的 HTML 页面或静态网站目录添加一次，以后从工作台点开，唤页会在本机启动服务，等页面可以访问后交给默认浏览器打开。重启电脑后，网站库、固定端口和收藏顺序都会保留。
+**English** · [简体中文](README.zh-CN.md)
 
-## 安装与更新
+WakePage is a Windows launcher for local HTML files and static sites. Add a page you built with AI or a folder you exported from a web project. Click its thumbnail whenever you need it. WakePage starts a local server, waits until the site is ready, and opens it in your default browser.
 
-从 [GitHub Release](https://github.com/yuniyouguan/wake-page/releases/latest) 或 [Gitee 发行版](https://gitee.com/yuniyouguan/wake-page/releases) 下载 Windows x64 安装包（`-setup.exe`）。**从 0.1.0 升级需要先手动安装一次 0.1.1 或更高版本。**
+Your library, fixed ports, and favorite order survive a restart. You can also [use an AI assistant](#use-wakepage-with-an-ai-assistant) to check, add, and launch sites through MCP.
 
-从 0.1.1 起，启动时会在后台检查更新。有新版本时，标题栏的更新图标会显示红点。点击图标查看版本和更新内容，选择「更新并重启」才会下载安装包。安装期间托管服务会短暂中断，重启后会尝试恢复先前运行的网站。
+## Install and update
 
-在设置中关闭「启动时检查更新」，即可只在点击更新图标时检查。
+Download the Windows x64 installer ending in `-setup.exe` from [GitHub Releases](https://github.com/yuniyouguan/wake-page/releases/latest) or [Gitee Releases](https://gitee.com/yuniyouguan/wake-page/releases). See the [changelog](CHANGELOG.md) for release notes.
 
-## 打开第一个网站
+**Upgrading from 0.1.0?** Install 0.1.1 or later manually once to enable in-app updates.
 
-1. 点击「添加网站」。样式、脚本和图片都内嵌在页面里时，选择单个 `.html` 文件。页面引用了旁边的资源时，选择包含 `index.html` 的静态网站文件夹。也可以粘贴本机绝对路径，点击「检测网站」。
-2. 核对入口和访问范围，按需修改名称、分类和端口。端口留空时自动分配。点击「添加网站」后，登记信息保存在本机。重复添加同一入口会保留原配置。
-3. 点缩略图「启动并打开」。只想启动服务时，在更多菜单中选择「仅启动」。同一站点多次打开会复用已有服务。第一次就绪后自动生成封面，可以在网站详情中刷新。
-4. 有端口冲突时，释放端口或在「网站详情 → 配置」中选择另一个端口，再重试。移动了网站文件时，可在同一处重新定位。运行期间可以改名称和分类，改路径或端口前需要先停止。
+Starting with 0.1.1, WakePage checks for updates in the background at startup. A red dot appears on the update icon in the title bar when a new version is available. Click it to read the release notes. The download starts only when you choose **Update and restart**. Hosting pauses briefly during installation. WakePage then tries to restore the sites that were running.
 
-**只选择愿意在本机公开的成品目录。** 单文件模式只提供选中的 HTML。目录模式允许读取目录中的普通文件，包括可被直接访问的非网页文件。请将密钥、数据库、个人文档放在目录外。服务只监听本机回环地址。网页和封面渲染器会执行页面中的 JavaScript，请使用自己信任的内容。
+For manual checks only, turn off **Check for updates at startup** in **Settings**. You can still use the update icon at any time.
 
-## 日常使用
+## Open your first site
 
-- **工作台**可切换最近使用、最近添加和已收藏，查看运行时长、打开或停止网站。拖动收藏卡片，或聚焦后按 `Alt + ←/→` 调整顺序。只有系统接受打开请求后才更新最近使用。
-- **我的网站**支持搜索、状态筛选、分类、排序、分页和网格或列表视图。在分类菜单进入「管理分类」，自定义名称、图标、颜色及顺序。删除分类会把关联网站归入未分类。
-- **网站详情**可查看范围、配置、统计和运行日志。移除网站会停止托管并清除登记、封面、运行历史和统计，保留磁盘上的原始项目文件。
-- **全局搜索**用 `Ctrl+K` 打开，输入名称或端口，按回车打开首个结果。
-- **设置**在标题栏右侧的齿轮中，可切换显示语言、跟随系统主题、管理开机自启和查看应用日志。深浅色仍可在标题栏直接切换。
-- **系统托盘**在关闭窗口或按 `Alt+F4` 时保留网站和 MCP。左键单击托盘图标切换显示或收起，右键可以搜索、添加网站或退出。选择「退出」会停止所有受管网站和 MCP。
+1. Click **Add site**. Choose a single `.html` file if it contains all its styles, scripts, and images. If the page uses separate files, choose the folder containing `index.html`. You can also paste an absolute path and click **Check site**.
+2. Review the entry file and scope. Set a name, category, and port, or leave the port blank for automatic assignment. Click **Add site** to save the entry locally. Adding the same entry again keeps its existing settings.
+3. Click the thumbnail to launch the site and open it in your browser. To run it without opening a tab, choose **Start only** from **More actions**. Opening a running site reuses its server. WakePage captures a cover on the first successful launch. You can refresh it in **Site details**.
+4. If the port is busy, free it or choose another under **Site details → Settings** and retry. If you move the site, update its path there. You can change the name and category while the site runs. Stop it before changing its path or port.
 
-### 开机自启
+**Choose a folder that contains only files you want to serve locally.** Single-file mode serves just the selected HTML file. Folder mode makes regular files in that folder accessible by URL, including files the page never links to. Keep keys, databases, and personal documents outside it. The server listens only on the local loopback interface. Both the browser and the cover renderer run JavaScript, so add only content you trust.
 
-在 Windows 桌面版的「设置」中打开「开机自启」，再启动希望下次恢复的网站。登录 Windows 后，唤页会静默驻留托盘，按原端口重新启动上次退出前仍在运行的网站，不弹出主窗口或浏览器。手动停止的网站不会恢复。手动打开唤页时照常显示窗口，网站按需启动。
+## Everyday use
 
-网站仍只允许本机访问。某个网站启动失败时，其他网站会继续启动。可从托盘打开唤页，在网站详情中查看运行日志，修正路径或端口后重试。启动项指向当前可执行文件，请在固定位置的正式版中开启。
+- **Workspace** shows recently used sites, new additions, and favorites. Check uptime, open a site, or stop it. Drag favorites to reorder them or focus a card and press `Alt + ←/→`. A site counts as recently used once Windows accepts the request to open it.
+- **My sites** lets you search, filter by status or category, sort, and page through a grid or list. Choose **Manage categories** in the category menu to adjust names, icons, colors, and order. Deleting a category moves its sites to **Uncategorized**.
+- **Site details** shows the serving scope, settings, traffic, and logs. Removing a site stops its server and clears the library entry, cover, run history, and statistics. Your original files stay on disk.
+- **Search** opens with `Ctrl+K`. Type a name or port, then press `Enter` to open the first result.
+- **Settings** opens from the gear in the title bar. Choose a language, follow the system theme, manage startup, or view app logs. You can also switch between light and dark mode in the title bar.
+- **System tray** keeps sites and MCP running when you close the window or press `Alt+F4`. Click the tray icon to show or hide WakePage. Right-click to search, add a site, or quit. **Quit** stops all managed sites and the MCP server.
 
-浏览器的本地存储与访问地址有关。更改端口后，网页可能看不到原地址下的数据。若需要原来的数据，请先恢复原端口和访问地址。
+### Start with Windows
 
-## 访问统计和日志
+Turn on **Start with Windows** in **Settings**, then launch the sites you want to keep available. At the next Windows sign-in, WakePage starts in the tray and tries to restore the sites that were running at the last exit, using their previous ports. It opens neither the main window nor a browser tab. Sites you stopped stay stopped. When you start WakePage manually, it shows the window and launches sites on demand.
 
-点击工作台的今日访客或今日浏览量，可查看全部网站或单个网站最近 7 天、30 天的趋势。浏览量统计成功的 HTML 文档访问，不计入就绪探测、自动截图和图片等子资源。访客按网站和本地自然日，用浏览器标识估算，相同标识的访问可能合并，全站合计不跨站去重。
+Sites remain local to this computer. If one fails to start, the others can still come back. Open WakePage from the tray, check the site's logs, fix its path or port, and retry. The startup entry points to the current executable, so enable it from an installed copy in a stable location.
 
-网站详情中的「运行日志」按启动批次记录就绪、失败、打开和停止等事件。可按批次、级别、关键词筛选，暂停跟随、导出当前结果或清理已结束的历史。「设置」中的「应用日志」单独记录唤页自身的启动、存储及后台故障。
+Browser storage is tied to the site's origin. If saved data seems to disappear after a port change, switch back to the previous port and try again.
 
-数据目录、日志保留和升级恢复见[架构与本地数据](docs/architecture.md)。
+## Traffic and logs
 
-## 让 AI 使用唤页
+Click **Visitors today** or **Pageviews today** in the workspace to see trends over 7 or 30 days for one site or the whole library. Pageviews count successful HTML document requests and exclude readiness checks, automatic cover captures, and subresources such as images. WakePage estimates visitors per site and local calendar day using a browser identifier. Similar identifiers may count as one visitor. Totals add up the per-site counts, so a visitor to two sites can count twice.
 
-点击标题栏的「安装全局 Skill」或「更新 Skill」，保持唤页运行，**完全退出并重新打开 AI 软件**。在项目目录中新开对话，试试下面的用法。
+Under **Site details → Logs**, review launches, readiness, failures, and stops. Filter by run or level, search, pause live scrolling, export the filtered results, or clear completed runs. **Settings → App logs** covers WakePage startup, storage, and background services.
+
+See [Architecture and local data](docs/architecture.md) (in Chinese) for data locations, log retention, and upgrade recovery.
+
+## Use WakePage with an AI assistant
+
+Click **Install global skill** or **Update skill** in the title bar. Leave WakePage running, then **fully quit and reopen your AI app**. Start a new chat in your project directory and try one of these prompts.
 
 ```text
-$wakepage 检查当前目录的静态网站
-$wakepage 把当前静态网站加入唤页并打开
-$wakepage 查看我的网站列表，看看哪些还在运行
+$wakepage Check the static site in this folder.
+$wakepage Add this static site to WakePage and open it.
+$wakepage List my sites and tell me which ones are running.
 ```
 
-唤页随桌面端启动本机 Streamable HTTP 服务，地址为 `http://127.0.0.1:17846/mcp`，无需令牌。Skill 指导 Agent 连接服务。详情见 [MCP 工具与用法](docs/ai-integration.md)。
+The desktop app runs a local Streamable HTTP MCP server at `http://127.0.0.1:17846/mcp`. It requires no token. The skill guides the agent through connecting to the server. See [MCP tools and usage](docs/ai-integration.md) (in Chinese).
 
-## 开发
+## Development
 
-使用 Tauri 2、Rust、SeaORM、SQLite、Vue 3、TypeScript 和 pnpm。在仓库根目录运行以下命令。
+WakePage uses Tauri 2, Rust, SeaORM, SQLite, Vue 3, TypeScript, and pnpm. Run these commands from the repository root.
 
-| 命令 | 用途 |
+| Command | Purpose |
 | --- | --- |
-| `pnpm install --frozen-lockfile` | 按锁文件安装前端依赖 |
-| `pnpm tauri dev` | 启动 Windows 桌面版与本地前端 |
-| `pnpm dev` | 在浏览器预览[工作台](http://localhost:1420/#/)、[我的网站](http://localhost:1420/#/sites)和[设置](http://localhost:1420/#/settings)，原生功能仅在桌面版可用 |
-| `pnpm check` | 前端测试、类型检查、构建及 Rust 格式、Clippy、测试 |
-| `pnpm tauri build` | 构建桌面安装包 |
-| `pnpm build:release` | 在本机生成签名的 Windows 更新包和两份清单，详见[发布说明](docs/release.md) |
+| `pnpm install --frozen-lockfile` | Install frontend dependencies from the lockfile. |
+| `pnpm tauri dev` | Start the Windows desktop app and frontend dev server. |
+| `pnpm dev` | Preview [Workspace](http://localhost:1420/#/), [My sites](http://localhost:1420/#/sites), and [Settings](http://localhost:1420/#/settings) in a browser. Native features require the desktop app. |
+| `pnpm check` | Run frontend tests, type checks, and a build, then Rust formatting checks, Clippy, and tests. |
+| `pnpm tauri build` | Build the desktop installer. |
+| `pnpm build:release` | Prepare a signed Windows update and both manifests locally. See the [release guide](docs/release.md) (in Chinese). |
 
-当前支持静态 HTML 和已构建的前端成品目录，例如 `dist`。Vite 源码启动、后端进程托管、桌面快捷方式、独立应用窗口和局域网共享留待后续版本。
+WakePage currently serves static HTML and built frontend folders such as `dist`. Running Vite from source, managing backend processes, creating desktop shortcuts, opening sites in standalone windows, and sharing sites over a LAN are planned for later releases.
+
+## License
+
+WakePage is available under the [MIT License](LICENSE).

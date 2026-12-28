@@ -35,7 +35,7 @@ const release = await api(`/releases/tags/${tag}`) ?? await api("/releases", new
   tag_name: tag,
   target_commitish: RELEASE_COMMIT,
   name: RELEASE_TITLE,
-  body: manifest.notes,
+  body: await readFile(join(dir, "..", "notes.md"), "utf8"),
   prerelease: "false",
 }));
 

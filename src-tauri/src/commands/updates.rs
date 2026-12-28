@@ -9,9 +9,11 @@ use tokio::sync::Mutex;
 pub struct Pending(Mutex<Option<Release>>);
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Available {
     version: String,
     notes: Option<String>,
+    notes_zh: Option<String>,
 }
 
 #[tauri::command]
@@ -24,6 +26,7 @@ pub async fn check_update(
     Ok(pending.as_ref().map(|item| Available {
         version: item.update.version.clone(),
         notes: item.update.body.clone(),
+        notes_zh: item.update.raw_json["notes_zh"].as_str().map(str::to_owned),
     }))
 }
 

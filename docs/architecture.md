@@ -62,7 +62,7 @@
 ### 应用内更新
 
 1. `App.vue` 按设置在启动时发起异步检查。`components/layout/updates/UpdateButton.vue` 显示红点，点击后立即打开 `UpdateDialog.vue`，检查尚未结束时共用已有请求。没有定时轮询。Markdown 由 `ReleaseNotes.vue` 按需加载，禁用原始 HTML、外链跳转和外部图片加载。
-2. `commands/updates.rs` 保存原生更新对象，只向界面返回版本和说明。用户确认时传回版本，下载地址和签名来自原生侧。`updates/mod.rs` 并发运行两个单地址的 Tauri 检查，先得到有效答复的一方胜出，包括没有更新的情况。一方出错时继续等另一方。
+2. `updates/mod.rs` 并发运行两个单地址的 Tauri 检查，先得到有效答复的一方胜出，包括没有更新的情况。一方出错时继续等另一方。`commands/updates.rs` 保存原生更新对象，只向界面返回版本、默认说明 `notes` 和从清单 `notes_zh` 读取的中文说明 `notesZh`。更新 Store 根据当前界面语言选择正文，切换语言时复用已有结果。缺少中文时显示默认说明。用户确认时传回版本，下载地址和签名来自原生侧。
 3. 下载失败可查询备用源，只有同版本、同签名的包才继续下载。Tauri 用内置公钥验证安装包和签名中的版本。验签失败直接停止。Windows 安装前复用 `desktop::shutdown` 关闭 MCP、停止托管和排空统计。打包和发布见[发布说明](release.md)。
 
 ### 变更通知和刷新

@@ -3,10 +3,11 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { createPinia, disposePinia, getActivePinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useUpdatesStore } from "@/features/updates/store";
+import { i18n } from "@/i18n";
 
 vi.mock("@/lib/desktop", () => ({ desktop: true }));
 
-const release = { version: "0.1.2", notes: "更新说明" };
+const release = { version: "0.1.2", notes: "Release notes", notesZh: "更新说明" };
 beforeEach(() => {
   setActivePinia(createPinia());
   vi.stubGlobal("window", { crypto });
@@ -17,6 +18,23 @@ afterEach(() => {
   disposePinia(getActivePinia()!);
   clearMocks();
   vi.unstubAllGlobals();
+});
+
+it.runIf(import.meta.env.WINDOWS)("切换语言复用已有更新说明，没有中文翻译时显示默认正文", async ({ onTestFinished }) => {
+  const locale = i18n.global.locale;
+  const previous = locale.value;
+  onTestFinished(() => { locale.value = previous; });
+  const ipc = vi.fn().mockResolvedValueOnce(release).mockResolvedValueOnce({ ...release, notesZh: null });
+  mockIPC(ipc);
+  const updates = useUpdatesStore();
+  await updates.check();
+  locale.value = "en";
+  expect(updates.notes).toBe(release.notes);
+  locale.value = "zh-CN";
+  expect(updates.notes).toBe(release.notesZh);
+  expect(ipc).toHaveBeenCalledTimes(1);
+  await updates.check();
+  expect(updates.notes).toBe(release.notes);
 });
 
 it.runIf(import.meta.env.WINDOWS)("并发检查只发一次，手动检查失败保留原版本，下次成功后清除提示", async () => {

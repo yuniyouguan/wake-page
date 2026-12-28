@@ -7,6 +7,7 @@ import { i18n } from "@/i18n";
 interface Available {
   version: string;
   notes: string | null;
+  notesZh: string | null;
 }
 
 type Progress =
@@ -21,6 +22,11 @@ export const useUpdatesStore = defineStore("updates", () => {
   const automatic = ref(localStorage.getItem(autoKey) !== "false");
   const checking = ref(false);
   const available = shallowRef<Available | null>(null);
+  const notes = computed(() => {
+    const release = available.value;
+    if (i18n.global.locale.value === "zh-CN" && release?.notesZh) return release.notesZh;
+    return release?.notes;
+  });
   const progress = shallowRef<Progress>();
   const error = ref("");
   // 镜像变化、验签或检查失败后，必须重新确认最新的更新清单。
@@ -63,5 +69,5 @@ export const useUpdatesStore = defineStore("updates", () => {
     }
   }
 
-  return { supported, automatic, checking, available, progress, error, canInstall, setAutomatic, check, install };
+  return { supported, automatic, checking, available, notes, progress, error, canInstall, setAutomatic, check, install };
 });
