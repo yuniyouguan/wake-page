@@ -94,11 +94,25 @@ async fn recovers_interrupted_history_without_inventing_live_instances() {
 
 #[tokio::test]
 async fn active_history_is_bounded_before_stop() {
-    use sea_orm::{EntityTrait, PaginatorTrait};
+    use db::entity::event;
+    use sea_orm::{ActiveValue::Set, EntityTrait, PaginatorTrait};
     let (_tmp, app, site) = fixture(true, |_| Ok(())).await;
     let run = history::Run::new("run_test".into(), &site, "first");
     run.begin(&app.db).await.unwrap();
-    for index in 0..501 {
+    // 一次填到边界，避免数百次独立的磁盘提交干扰同一台机器上的并发测试。
+    event::Entity::insert_many((0..499).map(|index| event::ActiveModel {
+        site_id: Set(site.id.clone()),
+        run_id: Set(run.id.clone()),
+        operation_id: Set(Some(index.to_string())),
+        occurred_at: Set(index),
+        level: Set("info".into()),
+        code: Set("OPENED".into()),
+        ..Default::default()
+    }))
+    .exec_without_returning(&app.db)
+    .await
+    .unwrap();
+    for index in 499..=500 {
         run.event(
             &app.db,
             Some(&index.to_string()),
@@ -107,10 +121,7 @@ async fn active_history_is_bounded_before_stop() {
         .await
         .unwrap();
     }
-    let count = db::entity::event::Entity::find()
-        .count(&app.db)
-        .await
-        .unwrap();
+    let count = event::Entity::find().count(&app.db).await.unwrap();
     assert_eq!(count, 500);
     let log = history::recent(&app.db, &site.id, 500).await.unwrap();
     assert_eq!(log[0].operation_id.as_deref(), Some("1"));
