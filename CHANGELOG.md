@@ -1,49 +1,25 @@
 # WakePage · 唤页
 
-## 0.1.3
+## 0.1.0
 
 ### English
 
-- **In-app release notes.** After you install this version, future updates will show their notes in your chosen language. If a Chinese translation is unavailable, WakePage shows the English notes.
-- **Bilingual documentation.** The README opens in English with a link to Simplified Chinese. GitHub and Gitee now show the same release notes in both languages, with English first.
-- **MIT license.** WakePage is now available under the MIT License.
+WakePage is a Windows launcher for local HTML files and static sites. Download `WakePage_0.1.0_x64-setup.exe` below, then click **Add site** to choose an HTML file or a folder containing `index.html`.
+
+- **Launch in one click.** Click a thumbnail to start the local server and open the site in your default browser. WakePage reuses the server if the site is already running.
+- **Organize your library.** Sort favorites, group sites by category, and press `Ctrl+K` to search by name or port.
+- **Keep sites running.** Close the window to leave sites in the tray. Enable **Start with Windows** to restore running sites when you sign in.
+- **Work with AI.** Install the global skill to let an AI assistant check, add, and launch static sites through the local MCP server.
+- **Check activity.** View traffic trends, search run logs, and export filtered results.
+- **Update in the app.** Read release notes in English or Simplified Chinese and choose when to install a signed update.
 
 ### 简体中文
 
-- **应用内更新说明。** 安装本版后，后续版本的更新说明会跟随界面语言显示。缺少中文翻译时显示英文。
-- **双语文档。** README 默认显示英文，顶部可切换到简体中文。GitHub 和 Gitee 的发布说明统一为英文在前、中文在后。
-- **MIT 许可证。** 唤页现已采用 MIT 许可证开源。
+唤页是一款 Windows 本地网页启动器。下载下方的 `WakePage_0.1.0_x64-setup.exe` 并安装，点击「添加网站」，选择单个 HTML 文件或包含 `index.html` 的静态网站目录。
 
-## 0.1.2
-
-### English
-
-- **Adaptive row height.** The list in **My sites** fits as many full rows as possible, then distributes the remaining space evenly. Making the window taller no longer hides a row.
-- **Stable grid layout.** Previews adjust as you widen the window so a whole row of sites no longer slips onto the next page. When you resize the window or switch views, the first site on your selected page stays visible.
-
-### 简体中文
-
-- **列表行高自适应**　「我的网站」会按窗口剩余高度安排完整行，再把余量分给每一行。拉高窗口时，不会再因为行高突然变大而少显示一行。
-- **网格布局更稳定**　拉宽窗口时，卡片会调整预览图的显示范围，避免整行网站被挤到下一页。缩放窗口或切换视图后，仍能看到上次翻页时的首个网站。
-
-## 0.1.1
-
-### English
-
-- **In-app updates.** WakePage checks for updates in the background at startup. A red dot on the title bar marks a new version. Click the update icon to read the notes and choose when to install.
-- **Download and installation.** If a download stops, WakePage retries from the other mirror. It checks the signature and version before installation and restores running sites after restarting.
-- **Manual checks.** You can still check for updates from the title bar when automatic checks are off.
-- **Site hosting.** You can cancel a launch while the site is starting. After a restart, browser requests and cover captures from the previous run no longer affect the new one.
-- **Interface and statistics.** Cards, menus, and dialogs now have consistent rounded corners. WakePage batches traffic statistics during busy periods and finishes saving pending records before it exits.
-
-> Upgrading from `0.1.0`? Install this Windows x64 release manually. You can install future updates from within WakePage.
-
-### 简体中文
-
-- **应用内更新**　启动时在后台检查，有新版本时标题栏会出现红点。点击更新图标即可查看更新内容，自行决定何时安装。
-- **下载与安装**　下载中断时自动尝试备用地址。安装前核对签名和版本，重启后恢复之前运行的网站。
-- **手动检查**　在设置里关闭「启动时检查更新」后，仍可随时点击标题栏图标检查。
-- **网站托管**　等待启动时可以取消。重启后，旧的浏览器请求和截图不会再改动新实例的状态。
-- **界面与统计**　统一卡片、菜单和弹窗的圆角。访问高峰时合并写入统计，退出前等待已接收的记录写完。
-
-> 从 `0.1.0` 升级的用户，请先手动安装本版 Windows x64 安装包。之后可直接在应用内更新。
+- **一键打开。** 点击缩略图即可启动本地服务并在默认浏览器中打开网站。再次打开时复用已运行的服务。
+- **整理网站。** 拖动收藏卡片调整顺序，按分类管理网站，按 `Ctrl+K` 搜索名称或端口。
+- **后台运行。** 关闭窗口后，唤页会在托盘中继续托管网站。开启「开机自启」后，登录 Windows 时自动恢复上次运行的网站。
+- **接入 AI。** 安装全局 Skill 后，AI 助手可通过本机 MCP 服务检查、添加和启动静态网站。
+- **查看运行情况。** 查看访问趋势，搜索运行日志并导出筛选结果。
+- **应用内更新。** 更新说明跟随界面语言显示中文或英文，由你决定何时安装经过签名验证的更新包。

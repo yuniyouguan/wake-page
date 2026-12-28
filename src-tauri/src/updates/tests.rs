@@ -8,6 +8,8 @@ use tokio_util::sync::CancellationToken;
 fn test_app() -> tauri::App<tauri::test::MockRuntime> {
     let config: Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
     let mut ctx = mock_context(noop_assets());
+    // Tauri 的模拟应用默认是 0.1.0，验包时需要比首个发行版更早的客户端。
+    ctx.package_info_mut().version = semver::Version::new(0, 0, 0);
     let mut updater = config["plugins"]["updater"].clone();
     updater["dangerousInsecureTransportProtocol"] = true.into();
     ctx.config_mut().plugins.0.insert("updater".into(), updater);
@@ -34,7 +36,7 @@ async fn checks_overlap_and_the_first_valid_answer_cancels_the_other_request() {
     let cancelled = CancellationToken::new();
     let slow_started = started.clone();
     let slow_cancelled = cancelled.clone();
-    let latest = json!({"version":"0.1.1","url":format!("{base}/missing"),"signature":"same"});
+    let latest = json!({"version":"0.1.0","url":format!("{base}/missing"),"signature":"same"});
     let router = Router::new()
         .route(
             "/slow",
@@ -66,7 +68,7 @@ async fn checks_overlap_and_the_first_valid_answer_cancels_the_other_request() {
         .route(
             "/different",
             get(|| async {
-                r#"{"version":"0.1.1","url":"https://example.org/other","signature":"changed"}"#
+                r#"{"version":"0.1.0","url":"https://example.org/other","signature":"changed"}"#
             }),
         );
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -75,7 +77,7 @@ async fn checks_overlap_and_the_first_valid_answer_cancels_the_other_request() {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(release.update.version, "0.1.1");
+        assert_eq!(release.update.version, "0.1.0");
         cancelled.cancelled().await;
         assert!(
             first_release(feed("invalid"), feed("current"))

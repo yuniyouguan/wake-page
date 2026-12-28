@@ -1,81 +1,91 @@
 # WakePage · 唤页
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · [Download for Windows](https://github.com/yuniyouguan/wake-page/releases/latest)
 
-WakePage is a Windows launcher for local HTML files and static sites. Add a page you built with AI or a folder you exported from a web project. Click its thumbnail whenever you need it. WakePage starts a local server, waits until the site is ready, and opens it in your default browser.
+**Open the web tools you built with AI, even after you restart your PC.**
 
-Your library, fixed ports, and favorite order survive a restart. You can also [use an AI assistant](#use-wakepage-with-an-ai-assistant) to check, add, and launch sites through MCP.
+## Why won't the page I bookmarked yesterday open?
 
-## Install and update
+I asked an AI assistant to build me a little web tool. It opened a tab, I tried it, and it worked so well that I bookmarked it.
 
-Download the Windows x64 installer ending in `-setup.exe` from [GitHub Releases](https://github.com/yuniyouguan/wake-page/releases/latest) or [Gitee Releases](https://gitee.com/yuniyouguan/wake-page/releases). See the [changelog](CHANGELOG.md) for release notes.
+The next morning at work, I clicked the bookmark. The browser couldn't connect.
 
-**Upgrading from 0.1.0?** Install 0.1.1 or later manually once to enable in-app updates.
+I hadn't moved a file or changed a thing. I went back to the chat and asked, “Can you open that page you made for me yesterday?” A minute later, there it was. Then I restarted my PC and had to do it all over again.
 
-Starting with 0.1.1, WakePage checks for updates in the background at startup. A red dot appears on the update icon in the title bar when a new version is available. Click it to read the release notes. The download starts only when you choose **Update and restart**. Hosting pauses briefly during installation. WakePage then tries to restore the sites that were running.
+**I knew how to use the tool. I just didn't know how to open it.**
 
-For manual checks only, turn off **Check for updates at startup** in **Settings**. You can still use the update icon at any time.
+After a few more projects, even finding the right chat took longer than using the tool. I wanted to click a link and get back to work.
 
-## Open your first site
+If the address looked like `http://localhost:5173`, the page was probably running on your own computer. The bookmark saved the address. The program serving that address stopped when you shut down.
 
-1. Click **Add site**. Choose a single `.html` file if it contains all its styles, scripts, and images. If the page uses separate files, choose the folder containing `index.html`. You can also paste an absolute path and click **Check site**.
-2. Review the entry file and scope. Set a name, category, and port, or leave the port blank for automatic assignment. Click **Add site** to save the entry locally. Adding the same entry again keeps its existing settings.
-3. Click the thumbnail to launch the site and open it in your browser. To run it without opening a tab, choose **Start only** from **More actions**. Opening a running site reuses its server. WakePage captures a cover on the first successful launch. You can refresh it in **Site details**.
-4. If the port is busy, free it or choose another under **Site details → Settings** and retry. If you move the site, update its path there. You can change the name and category while the site runs. Stop it before changing its path or port.
+WakePage keeps your tools together in a Windows app. Add a finished page once, give it a name, and click its thumbnail whenever you need it. WakePage starts the local server, waits for it to be ready, and opens your default browser.
 
-**Choose a folder that contains only files you want to serve locally.** Single-file mode serves just the selected HTML file. Folder mode makes regular files in that folder accessible by URL, including files the page never links to. Keep keys, databases, and personal documents outside it. The server listens only on the local loopback interface. Both the browser and the cover renderer run JavaScript, so add only content you trust.
+## Who it's for
 
-## Everyday use
+- **You ask AI to build tools for everyday work.** Open your calculator or report viewer without finding the old chat or running a command.
+- **You have several projects called `index.html`.** Recognize them by name and cover, group them by category, and keep favorites close.
+- **You build static sites.** Save a built folder such as `dist` and reopen it later, or let your coding agent add it for you.
 
-- **Workspace** shows recently used sites, new additions, and favorites. Check uptime, open a site, or stop it. Drag favorites to reorder them or focus a card and press `Alt + ←/→`. A site counts as recently used once Windows accepts the request to open it.
-- **My sites** lets you search, filter by status or category, sort, and page through a grid or list. Choose **Manage categories** in the category menu to adjust names, icons, colors, and order. Deleting a category moves its sites to **Uncategorized**.
-- **Site details** shows the serving scope, settings, traffic, and logs. Removing a site stops its server and clears the library entry, cover, run history, and statistics. Your original files stay on disk.
-- **Search** opens with `Ctrl+K`. Type a name or port, then press `Enter` to open the first result.
-- **Settings** opens from the gear in the title bar. Choose a language, follow the system theme, manage startup, or view app logs. You can also switch between light and dark mode in the title bar.
-- **System tray** keeps sites and MCP running when you close the window or press `Alt+F4`. Click the tray icon to show or hide WakePage. Right-click to search, add a site, or quit. **Quit** stops all managed sites and the MCP server.
+## Get started
 
-### Start with Windows
+Download and run the Windows x64 installer ending in `-setup.exe` from [GitHub](https://github.com/yuniyouguan/wake-page/releases/latest) or [Gitee](https://gitee.com/yuniyouguan/wake-page/releases). You can add a site yourself or ask your agent to do it. Both methods use the same library.
 
-Turn on **Start with Windows** in **Settings**, then launch the sites you want to keep available. At the next Windows sign-in, WakePage starts in the tray and tries to restore the sites that were running at the last exit, using their previous ports. It opens neither the main window nor a browser tab. Sites you stopped stay stopped. When you start WakePage manually, it shows the window and launches sites on demand.
+### Add a site yourself
 
-Sites remain local to this computer. If one fails to start, the others can still come back. Open WakePage from the tray, check the site's logs, fix its path or port, and retry. The startup entry points to the current executable, so enable it from an installed copy in a stable location.
+Click **Add site** and choose what you have on disk.
 
-Browser storage is tied to the site's origin. If saved data seems to disappear after a port change, switch back to the previous port and try again.
+| What you have | What to select |
+| --- | --- |
+| A single page with its styles, scripts, and images embedded | The file, such as `calculator.html` |
+| An `index.html` alongside images, scripts, or stylesheets | The folder containing all those files |
+| A frontend project with a build step | The finished output folder, such as `dist` |
 
-## Traffic and logs
+Only have a preview link? Ask your assistant to save a standalone HTML file or build a static folder and tell you where it is. WakePage serves the finished files. A project that needs a backend still needs that backend running separately.
 
-Click **Visitors today** or **Pageviews today** in the workspace to see trends over 7 or 30 days for one site or the whole library. Pageviews count successful HTML document requests and exclude readiness checks, automatic cover captures, and subresources such as images. WakePage estimates visitors per site and local calendar day using a browser identifier. Similar identifiers may count as one visitor. Totals add up the per-site counts, so a visitor to two sites can count twice.
+1. Review the entry file and the files WakePage will serve. Choose a name you'll recognize. Leave the port blank to let WakePage pick one.
+2. Click **Add site**, then click its thumbnail. Your browser opens when the site is ready.
+3. Next time, click the same thumbnail or press `Ctrl+K`, type the name, and press `Enter`. Opening a running site reuses its server.
 
-Under **Site details → Logs**, review launches, readiness, failures, and stops. Filter by run or level, search, pause live scrolling, export the filtered results, or clear completed runs. **Settings → App logs** covers WakePage startup, storage, and background services.
+### Use the WakePage Skill with an agent harness
 
-See [Architecture and local data](docs/architecture.md) (in Chinese) for data locations, log retention, and upgrade recovery.
+If you use an agent harness such as Codex, install the skill once. The next time your agent finishes a page, ask it to add the site to WakePage and open it for you.
 
-## Use WakePage with an AI assistant
-
-Click **Install global skill** or **Update skill** in the title bar. Leave WakePage running, then **fully quit and reopen your AI app**. Start a new chat in your project directory and try one of these prompts.
+1. In the WakePage title bar, click **Install global skill**. Leave WakePage running. Closing the window keeps it in the system tray.
+2. Fully quit and reopen your agent harness so it loads the skill. Start a new chat in your project folder.
+3. Try the prompts below one at a time. On first use, the [skill](src-tauri/skills/wakepage/SKILL.md) guides the agent through connecting to WakePage's local MCP server. If the harness asks you to reconnect, do so and repeat the first prompt.
 
 ```text
-$wakepage Check the static site in this folder.
-$wakepage Add this static site to WakePage and open it.
+$wakepage Check this folder and tell me the entry file and serving scope without starting the site.
+$wakepage Add this static site as "Expense tracker" and open it.
 $wakepage List my sites and tell me which ones are running.
 ```
 
-The desktop app runs a local Streamable HTTP MCP server at `http://127.0.0.1:17846/mcp`. It requires no token. The skill guides the agent through connecting to the server. See [MCP tools and usage](docs/ai-integration.md) (in Chinese).
+Once **Expense tracker** appears in the workspace, you can open it directly, even after you close the chat.
+
+The desktop app runs a Streamable HTTP MCP server at `http://127.0.0.1:17846/mcp`. The skill installer writes `~/.agents/skills/wakepage/SKILL.md` and leaves your agent configuration alone. The server accepts local connections without a token. Keep it on this computer. See [MCP setup and tools](docs/ai-integration.md#setup) (in Chinese).
+
+## Make your bookmark work after a restart
+
+1. Open your site from WakePage and bookmark **the address it opens**. It may differ from the original preview link.
+2. Turn on **Settings → Start with Windows**. Leave the site running when you finish work.
+3. The next time you sign in, WakePage starts in the tray and tries to restore the site on the same port. Once it's ready, open your bookmark.
+
+Sites you stop stay stopped. You can always launch them from WakePage again. If you've saved data in the browser, keep the same port. Changing it can make the browser treat the site as a different origin.
+
+## Manage your sites
+
+- **Workspace** shows recent sites and favorites. Drag favorites to reorder them or focus a card and press `Alt + ←/→`.
+- **My sites** lets you search by name or port, filter by status or category, and switch between grid and list views.
+- **Site details** shows the local URL, serving scope, traffic, and logs. If you moved a folder or a port is busy, stop the site and change its path or port in **Settings**. Removing a site clears its library entry, cover, history, and statistics while leaving the original files on disk.
+- **System tray** keeps sites and MCP running after you close the window. Right-click the tray icon and choose **Quit** to stop them.
+
+**Choose files you trust.** A single-file site serves only the selected HTML file. A folder site makes regular files in that folder accessible by local URL, even if the page never links to them. Keep secrets, databases, and private documents outside that folder. Both the browser and the cover renderer run JavaScript.
 
 ## Development
 
-WakePage uses Tauri 2, Rust, SeaORM, SQLite, Vue 3, TypeScript, and pnpm. Run these commands from the repository root.
+WakePage uses Tauri 2, Rust, SeaORM, SQLite, Vue 3, TypeScript, and pnpm. From the repository root, run `pnpm install --frozen-lockfile` and then `pnpm tauri dev` to start the Windows app. Use `pnpm dev` for a browser preview of the interface, `pnpm check` to run checks, and `pnpm tauri build` to package the app.
 
-| Command | Purpose |
-| --- | --- |
-| `pnpm install --frozen-lockfile` | Install frontend dependencies from the lockfile. |
-| `pnpm tauri dev` | Start the Windows desktop app and frontend dev server. |
-| `pnpm dev` | Preview [Workspace](http://localhost:1420/#/), [My sites](http://localhost:1420/#/sites), and [Settings](http://localhost:1420/#/settings) in a browser. Native features require the desktop app. |
-| `pnpm check` | Run frontend tests, type checks, and a build, then Rust formatting checks, Clippy, and tests. |
-| `pnpm tauri build` | Build the desktop installer. |
-| `pnpm build:release` | Prepare a signed Windows update and both manifests locally. See the [release guide](docs/release.md) (in Chinese). |
-
-WakePage currently serves static HTML and built frontend folders such as `dist`. Running Vite from source, managing backend processes, creating desktop shortcuts, opening sites in standalone windows, and sharing sites over a LAN are planned for later releases.
+[Architecture and local data](docs/architecture.md) · [Release guide](docs/release.md) · [Changelog](CHANGELOG.md)
 
 ## License
 

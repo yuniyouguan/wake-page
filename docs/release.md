@@ -7,20 +7,20 @@ GitHub Actions 构建并签名一次。GitHub 和 Gitee 共用同一个 NSIS 安
 在 [CHANGELOG.md](../CHANGELOG.md) 顶部添加版本段落，版本号不带 `v`。两个语言标题固定，英文在前。正文可以使用 Markdown 列表、强调、引用和代码。
 
 ```markdown
-## 0.1.2
+## 0.1.0
 
 ### English
 
-- **Adaptive row height.** Making the window taller no longer hides a row.
+- **Launch in one click.** Click a thumbnail to start the site and open it in your browser.
 
 ### 简体中文
 
-- **列表行高自适应**　拉高窗口时不再少显示一行。
+- **一键打开。** 点击缩略图即可启动网站并在浏览器中打开。
 ```
 
 `scripts/release/prepare.mjs` 提取对应版本。两个发布页展示完整的双语正文。清单的标准字段 `notes` 保存英文，扩展字段 `notes_zh` 保存简体中文，两者均为不含语言标题的 Markdown 字符串。更新弹窗按当前界面语言展示其中一份，缺少中文译文时使用 `notes`。
 
-0.1.1 和 0.1.2 的客户端只读取 `notes`，因此升级到使用新格式的版本时会看到英文。已发布的旧清单仍保留原有中文。修改发布页正文不会改变附件或客户端已读取的说明。
+发布页正文与更新清单是不同的产物。修改发布页文字不会改变已经发布的清单或客户端读取的说明。
 
 ## 签名与权限
 
