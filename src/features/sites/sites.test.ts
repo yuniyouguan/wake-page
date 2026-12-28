@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, expect, it, vi } from "vitest";
 import { useRuntimeStore } from "@/features/runtime/store";
-import { sitePath } from "@/features/sites/format";
+import { siteAddress, sitePath } from "@/features/sites/format";
 import { useSitesStore } from "@/features/sites/store";
 import type { Site, Snapshot } from "@/features/sites/types";
 import { trafficTotals } from "@/features/statistics/metrics";
@@ -23,7 +23,10 @@ beforeEach(() => {
 function record(id: string, order: number | null = null): Site {
   return {
     id, name: "站点" + id, folder: "D:\\临时目录", entry: "index.html",
-    service: { key: "main", driver: "static", scope: "file", port: 5200 },
+    service: {
+      key: "main", driver: "static", scope: "file", port: 5200, allowLan: false,
+      headerTimeoutSeconds: 10, maxConnections: 64, maxConnectionsPerPeer: 16,
+    },
     category: "other", openMode: "browser", favoriteOrder: order,
     lastUsed: null, createdAt: 1, cover: null,
     live: { status: "stopped", runId: null, startedAt: null, url: null, error: null, capture: "idle" },
@@ -53,6 +56,12 @@ it("新库为空，单文件检测后仍按文件导入，重复登记沿用已�
   expect(saved).toMatchObject({ created: false, site: { name: site.name } });
   expect(sites.search("甲")).toEqual(sites.search("5200"));
   expect(sites.recent).toHaveLength(0);
+});
+
+it("运行中的地址以原生返回的主机名为准，停止后按保留端口显示本机入口", () => {
+  const site = record("address");
+  expect(siteAddress(site)).toBe("localhost:5200");
+  expect(siteAddress(site, "http://192.168.1.20:5200/index.html")).toBe("192.168.1.20:5200");
 });
 
 it("收藏按可见顺序提交，重读新快照后沿用同一网站 ID，写入失败时回滚", async () => {

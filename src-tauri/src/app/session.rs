@@ -2,19 +2,27 @@
 
 use super::{Action, Library};
 use crate::{changes::Change, db::entity::resume, error::Issue};
-use sea_orm::{ActiveValue::Set, EntityTrait};
+use sea_orm::{ActiveValue::Set, EntityTrait, TransactionTrait};
 use std::sync::Arc;
 
 impl Library {
-    /// 用一条 DELETE RETURNING 取出上一轮的名单。手动启动也会开启新一轮，不继承旧站点。
+    /// 在一个事务中取出并清空上一轮的名单。手动启动也会开启新一轮，不继承旧站点。
     pub async fn begin_session(self: &Arc<Self>, restore: bool) {
-        let Ok(previous) = resume::Entity::delete_many()
-            .exec_with_returning(&self.db)
-            .await
-            .map_err(|error| Issue::database("读取登录恢复名单", error))
-        else {
-            self.changes.send(Change::StorageWarning);
-            return;
+        let previous = match async {
+            let txn = self.db.begin().await?;
+            let previous = resume::Entity::find().all(&txn).await?;
+            resume::Entity::delete_many().exec(&txn).await?;
+            txn.commit().await?;
+            Ok::<_, sea_orm::DbErr>(previous)
+        }
+        .await
+        {
+            Ok(previous) => previous,
+            Err(error) => {
+                Issue::database("读取登录恢复名单", error);
+                self.changes.send(Change::StorageWarning);
+                return;
+            }
         };
         if !restore {
             return;

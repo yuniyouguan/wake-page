@@ -10,6 +10,12 @@ async fn serves_only_the_selected_file_and_survives_a_browser_error() {
         app.perform(id, Action::Open)
     );
     assert_eq!(start.outcome, operation::Outcome::Completed, "{start:?}");
+    assert!(
+        start
+            .url
+            .as_deref()
+            .is_some_and(|url| url.starts_with("http://localhost:"))
+    );
     assert_eq!(start.run_id, open.run_id);
     assert_eq!(open.error, Some(OPEN_FAILED));
     assert_eq!(open.status, Status::Running);
@@ -78,6 +84,10 @@ async fn occupied_port_can_be_retried_and_directory_assets_are_scoped() {
         category: "tools".into(),
         port: None,
         path: None,
+        allow_lan: None,
+        header_timeout_seconds: None,
+        max_connections: None,
+        max_connections_per_peer: None,
     })
     .await
     .unwrap();
@@ -115,6 +125,124 @@ async fn occupied_port_can_be_retried_and_directory_assets_are_scoped() {
     next.remove(id).await.unwrap();
     assert!(history::recent(&next.db, id, 50).await.unwrap().is_empty());
     assert!(PathBuf::from(&site.folder).join(ENTRY).exists());
+}
+
+/// 运行中切换局域网访问会短暂停止并恢复实例，同时更新监听范围。
+#[tokio::test]
+async fn lan_access_switches_the_listener_scope() {
+    let (_tmp, app, site) = fixture(true, |_| Ok(())).await;
+    let url = format!("http://127.0.0.1:{}/", site.service.port);
+    let client = local_http();
+
+    let first = app.perform(&site.id, Action::Start).await;
+    assert_eq!(first.status, Status::Running);
+    app.set_service_options(
+        &site.id,
+        catalog::ServiceOptionsPatch {
+            allow_lan: true,
+            header_timeout_seconds: Some(15),
+            max_connections: Some(32),
+            max_connections_per_peer: Some(8),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(app.get(&site.id).await.unwrap().site.service.allow_lan);
+    let enabled = app.get(&site.id).await.unwrap();
+    assert_eq!(enabled.live.status, Status::Running);
+    let address = url::Url::parse(enabled.live.url.as_deref().unwrap()).unwrap();
+    assert!(
+        address
+            .host_str()
+            .unwrap()
+            .parse::<std::net::Ipv4Addr>()
+            .is_ok()
+    );
+    assert_eq!(enabled.site.service.header_timeout_seconds, 15);
+    assert_eq!(enabled.site.service.max_connections, 32);
+    assert_eq!(enabled.site.service.max_connections_per_peer, 8);
+    assert_ne!(enabled.live.run_id, first.run_id);
+    assert_eq!(
+        client
+            .get(&url)
+            .header("Host", format!("192.168.1.20:{}", site.service.port))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    app.set_service_options(
+        &site.id,
+        catalog::ServiceOptionsPatch {
+            allow_lan: false,
+            header_timeout_seconds: Some(15),
+            max_connections: Some(32),
+            max_connections_per_peer: Some(8),
+        },
+    )
+    .await
+    .unwrap();
+    let disabled = app.get(&site.id).await.unwrap();
+    assert_eq!(disabled.live.status, Status::Running);
+    assert_ne!(disabled.live.run_id, enabled.live.run_id);
+    assert_eq!(
+        client
+            .get(&url)
+            .header("Host", format!("192.168.1.20:{}", site.service.port))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    app.shutdown().await;
+}
+
+/// 并发提交部分网络配置时，每次都在网站锁内读取最新值，不覆盖另一请求刚写入的字段。
+#[tokio::test]
+async fn concurrent_service_option_patches_preserve_each_change() {
+    let (_tmp, app, site) = fixture(true, |_| Ok(())).await;
+    app.set_service_options(
+        &site.id,
+        catalog::ServiceOptionsPatch {
+            allow_lan: false,
+            header_timeout_seconds: Some(15),
+            max_connections: Some(32),
+            max_connections_per_peer: Some(8),
+        },
+    )
+    .await
+    .unwrap();
+
+    let (timeout_update, connection_update) = tokio::join!(
+        app.set_service_options(
+            &site.id,
+            catalog::ServiceOptionsPatch {
+                allow_lan: false,
+                header_timeout_seconds: Some(20),
+                max_connections: None,
+                max_connections_per_peer: None,
+            },
+        ),
+        app.set_service_options(
+            &site.id,
+            catalog::ServiceOptionsPatch {
+                allow_lan: false,
+                header_timeout_seconds: None,
+                max_connections: Some(128),
+                max_connections_per_peer: None,
+            },
+        ),
+    );
+    timeout_update.unwrap();
+    connection_update.unwrap();
+
+    let service = app.get(&site.id).await.unwrap().site.service;
+    assert_eq!(service.header_timeout_seconds, 20);
+    assert_eq!(service.max_connections, 128);
+    assert_eq!(service.max_connections_per_peer, 8);
+    app.shutdown().await;
 }
 
 /// 目录内的自定义入口使用自身相对位置，配置文件不作为网页资源暴露。

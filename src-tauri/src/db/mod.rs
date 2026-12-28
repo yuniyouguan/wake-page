@@ -1,7 +1,7 @@
-//! 数据库只由原生端持有。SQLite 的迁移历史和业务数据一起提交。
+//! 数据库只由原生端持有。首版启动时初始化完整 SQLite schema，不承担旧库升级。
 
 pub mod entity;
-mod migration;
+mod schema;
 
 use crate::error::{DATABASE, Issue, Result};
 use sea_orm::{ConnectOptions, Database, DatabaseConnection};
@@ -28,8 +28,8 @@ pub async fn connect(folder: &Path) -> Result<DatabaseConnection> {
                 .busy_timeout(BUSY_TIMEOUT)
         });
     let db = Database::connect(options).await?;
-    migration::apply(&db)
+    schema::initialize(&db)
         .await
-        .map_err(|error| Issue::database("迁移", error))?;
+        .map_err(|error| Issue::database("初始化网站库", error))?;
     Ok(db)
 }

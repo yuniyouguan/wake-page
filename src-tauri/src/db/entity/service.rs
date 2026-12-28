@@ -20,6 +20,14 @@ pub struct Model {
     pub port: u16,
     /// 显式授权的资源范围。
     pub serve_scope: String,
+    /// 是否允许局域网访问，SQLite 中使用 0/1 保存。
+    pub allow_lan: bool,
+    /// 读取 HTTP 请求头的最长等待秒数。
+    pub header_timeout_seconds: i32,
+    /// 单个静态服务允许的总连接数。
+    pub max_connections: i32,
+    /// 单个 IP 允许的并发连接数。
+    pub max_connections_per_peer: i32,
 }
 
 /// 通过外键直接查询所属网站。
@@ -35,7 +43,7 @@ pub enum Relation {
 }
 
 impl Related<super::site::Entity> for Entity {
-    /// 使用迁移中定义的外键关联。
+    /// 使用数据库结构中定义的外键关联。
     fn to() -> RelationDef {
         Relation::Site.def()
     }
