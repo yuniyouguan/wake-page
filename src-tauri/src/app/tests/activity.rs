@@ -116,3 +116,30 @@ async fn pending_page_views_are_merged_and_drained_across_batches() {
     assert!(matches!(updates.try_recv(), Ok(Change::Traffic)));
     assert!(updates.len() < 300);
 }
+
+/// 局域网访客摘要有站点和日期级上限，避免变化的客户端标识耗尽磁盘。
+#[tokio::test]
+async fn daily_visitor_rows_are_bounded() {
+    use crate::db::entity::traffic;
+    use sea_orm::{ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter};
+
+    let (_tmp, app, site) = fixture(true, |_| Ok(())).await;
+    let day = chrono::Local::now().date_naive().to_string();
+    app.db
+        .execute_unprepared(&format!(
+            "WITH RECURSIVE visitors(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM visitors WHERE n < 10001)
+             INSERT INTO site_daily_stats(site_id, day, visitor, views)
+             SELECT '{}', '{}', printf('visitor-%05d', n), 1 FROM visitors",
+            site.id, day
+        ))
+        .await
+        .unwrap();
+    let count = traffic::Entity::find()
+        .filter(traffic::Column::SiteId.eq(site.id))
+        .filter(traffic::Column::Day.eq(day))
+        .count(&app.db)
+        .await
+        .unwrap();
+    assert_eq!(count, 10_000);
+    app.shutdown().await;
+}

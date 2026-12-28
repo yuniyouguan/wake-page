@@ -91,6 +91,20 @@ CREATE TABLE IF NOT EXISTS site_daily_stats (
     PRIMARY KEY(site_id, day, visitor)
 );
 CREATE INDEX IF NOT EXISTS traffic_by_day ON site_daily_stats(day);
+-- 局域网访问可由陌生客户端发起，限制每天每站点的匿名访客摘要数量。
+CREATE TRIGGER IF NOT EXISTS limit_daily_visitors AFTER INSERT ON site_daily_stats
+WHEN (
+    SELECT COUNT(*) FROM site_daily_stats
+    WHERE site_id = NEW.site_id AND day = NEW.day
+) > 10000
+BEGIN
+    DELETE FROM site_daily_stats
+    WHERE rowid = (
+        SELECT rowid FROM site_daily_stats
+        WHERE site_id = NEW.site_id AND day = NEW.day
+        ORDER BY rowid ASC LIMIT 1
+    );
+END;
 
 CREATE TABLE IF NOT EXISTS site_resume (
     site_id TEXT PRIMARY KEY NOT NULL REFERENCES sites(id) ON DELETE CASCADE
