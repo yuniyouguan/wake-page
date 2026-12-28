@@ -37,7 +37,7 @@ pub enum Relation {
 }
 
 impl Related<super::site::Entity> for Entity {
-    /// 使用迁移中定义的外键关联。
+    /// 使用数据库结构中定义的外键关联。
     fn to() -> RelationDef {
         Relation::Site.def()
     }

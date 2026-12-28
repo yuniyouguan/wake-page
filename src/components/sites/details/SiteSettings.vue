@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** @file 配置草稿不受日志、运行状态和封面刷新影响。监听范围变更由应用层协调短暂停止与恢复。 */
-import { ref, computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   AlertDialogContent, AlertDialogDescription, AlertDialogOverlay, AlertDialogPortal,
@@ -55,6 +55,13 @@ const locked = computed(() => !["stopped", "failed"].includes(props.site.live.st
 const notice = ref("");
 /** 抽屉底部按钮和表单共用的禁用状态。 */
 const busy = computed(() => saving.value || checking.value);
+
+/** MCP 或其他窗口写入后更新基线，没有本地草稿时同步开关显示。 */
+watch(() => props.site.service.allowLan, value => {
+  const hasLocalDraft = allowLan.value !== persistedAllowLan.value;
+  persistedAllowLan.value = value;
+  if (!hasLocalDraft) allowLan.value = value;
+});
 
 /** 停止状态沿用保存按钮，运行状态在确认后立即重启并提交。 */
 function requestLanAccessChange(value: boolean) {

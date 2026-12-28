@@ -44,7 +44,6 @@ impl From<DbErr> for Issue {
     fn from(error: DbErr) -> Self {
         let phase = match error {
             DbErr::Conn(_) | DbErr::ConnectionAcquire(_) => "建立连接",
-            DbErr::Migration(_) => "迁移",
             DbErr::Exec(_) => "执行语句",
             DbErr::Query(_) => "查询",
             DbErr::Type(_) | DbErr::Json(_) => "解析数据",

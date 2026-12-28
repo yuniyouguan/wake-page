@@ -41,38 +41,6 @@ async fn shutdown_drains_visits_while_the_database_is_busy() {
     assert_eq!(rows.iter().map(|row| row.views).sum::<i64>(), 1);
 }
 
-/// 已有旧版分组的网站当天再次访问，浏览量递增，访客数不能因升级翻倍。
-#[tokio::test]
-async fn upgrade_preserves_todays_visitor_group() {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let (_tmp, app, site) = fixture(true, |_| Ok(())).await;
-    let day = chrono::Local::now().date_naive().to_string();
-    let mut old = DefaultHasher::new();
-    (site.id.as_str(), &day, "Example/1.0").hash(&mut old);
-    use crate::db::entity::traffic;
-    use sea_orm::{ActiveValue::Set, EntityTrait};
-    traffic::Entity::insert(traffic::ActiveModel {
-        site_id: Set(site.id.clone()),
-        day: Set(day),
-        visitor: Set(format!("{:016x}", old.finish())),
-        views: Set(1),
-    })
-    .exec(&app.db)
-    .await
-    .unwrap();
-    app.control(&site.id, Action::Start).await.unwrap();
-    let response = local_http()
-        .get(format!("http://127.0.0.1:{}/", site.service.port))
-        .header("user-agent", "Example/1.0")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.status(), 200);
-    app.shutdown().await;
-    let daily = statistics::report(&app.db).await.unwrap();
-    assert_eq!((daily[0].visitors, daily[0].views), (1, 2));
-}
-
 /// 重启遇到未关闭的运行，不凭上次的端口或记录认定网站还在运行。
 #[tokio::test]
 async fn recovers_interrupted_history_without_inventing_live_instances() {
@@ -137,7 +105,7 @@ async fn pending_page_views_are_merged_and_drained_across_batches() {
     for i in 0..300 {
         let agent = if i % 2 == 0 { "Browser/1" } else { "Browser/2" };
         headers.insert(USER_AGENT, HeaderValue::from_static(agent));
-        tx.try_send(statistics::visit(&Method::GET, &headers, &site.id, None).unwrap())
+        tx.try_send(statistics::visit(&Method::GET, &headers, &site.id).unwrap())
             .unwrap();
     }
     drop(tx);

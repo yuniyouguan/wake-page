@@ -25,8 +25,6 @@ struct Root {
     site: Site,
     /// 统计缓冲，流量突增时不阻塞网页响应。
     visits: mpsc::Sender<statistics::Visit>,
-    /// 仅升级当天可能有旧统计，跨日后自动使用稳定分组。
-    legacy_day: Option<String>,
     /// 统计溢出时通知客户端。
     changes: Signals,
 }
@@ -34,7 +32,6 @@ struct Root {
 pub(super) fn router(
     site: &Site,
     visits: mpsc::Sender<statistics::Visit>,
-    legacy_day: Option<String>,
     changes: Signals,
 ) -> Router {
     Router::new()
@@ -42,7 +39,6 @@ pub(super) fn router(
         .with_state(Arc::new(Root {
             site: site.clone(),
             visits,
-            legacy_day,
             changes,
         }))
 }
@@ -92,14 +88,7 @@ async fn serve(State(root): State<Arc<Root>>, req: Request) -> Response {
     let visit = file
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
-        .then(|| {
-            statistics::visit(
-                req.method(),
-                req.headers(),
-                &site.id,
-                root.legacy_day.as_deref(),
-            )
-        })
+        .then(|| statistics::visit(req.method(), req.headers(), &site.id))
         .flatten();
     let Ok(response) = ServeFile::new(file).try_call(req).await else {
         return StatusCode::NOT_FOUND.into_response();

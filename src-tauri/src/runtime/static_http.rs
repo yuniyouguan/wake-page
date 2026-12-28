@@ -60,9 +60,8 @@ impl Server {
             })?;
         let (visits, pending) = mpsc::channel(512);
         let id = site.id.clone();
-        let legacy_day = statistics::legacy_day(&db, &id).await.unwrap_or_default();
         let recorder = tokio::spawn(statistics::record(db, id, pending, changes.clone()));
-        let app = request::router(site, visits, legacy_day, changes.clone());
+        let app = request::router(site, visits, changes.clone());
         let (exited, rx) = oneshot::channel();
         let shutdown = cancel.clone();
         let task = tokio::spawn(async move {

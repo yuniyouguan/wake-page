@@ -31,7 +31,7 @@ pub async fn recover(db: &DatabaseConnection) -> Result<()> {
     prune(db, None).await
 }
 
-/// 结束时只清理本站，启动恢复时清理全库。仅旧库缺失中断事件时沿用开始时间。
+/// 结束时只清理本站，启动恢复时清理全库。
 pub(super) async fn prune(db: &DatabaseConnection, site_id: Option<&str>) -> Result<()> {
     let cutoff = (Utc::now() - Duration::days(30)).timestamp_millis();
     // 保留等值条件以使用 runs_by_site 索引，启动时才清理全库。
