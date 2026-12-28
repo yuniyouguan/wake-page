@@ -64,8 +64,8 @@ url = "http://127.0.0.1:17846/mcp"
 | --- | --- | --- | --- |
 | `inspect_project` | `path` | `entry` | 规范化的 `root`、`entry`、`scope`、建议名称、分类及运行类型 |
 | `import_site` | `path` | `entry`、`name`、`category`、`port`、`openMode`、`allowLan`、`headerTimeoutSeconds`、`maxConnections`、`maxConnectionsPerPeer` | `siteId`、`created`、实际名称、端口、范围、监听配置和状态 |
-| `list_sites` | 无 | `query` | 按名称或端口匹配的 `sites` 和可用 `categories` |
-| `get_site` | `siteId` | `operationId` | 配置、实时状态、地址、最近的服务错误和所查 `operation` |
+| `list_sites` | 无 | `query` | 按名称或端口匹配的 `sites` 和可用 `categories`。运行中的局域网网站地址使用本机可访问的 IPv4 |
+| `get_site` | `siteId` | `operationId` | 配置、实时状态、地址、最近的服务错误和所查 `operation`。局域网模式运行后返回本机可访问的 IPv4 地址 |
 | `start_site` | `siteId` | 无 | 启动或复用已有服务 |
 | `open_site` | `siteId` | 无 | 按需启动，交给默认浏览器打开 |
 | `stop_site` | `siteId` | 无 | 停止或取消正在准备的实例，已停止时也可调用 |

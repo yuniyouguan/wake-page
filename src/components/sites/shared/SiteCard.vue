@@ -35,8 +35,8 @@ const controls = computed(() => runtime.controls(props.site));
       </SiteActions>
       <template v-else>
         <SiteStatus :status="site.live.status" />
-        <span class="entry-address" :title="siteAddress(site)">
-          <template v-if="site.live.url"><span>localhost:</span>{{ site.service.port }}</template>
+        <span class="entry-address" :title="siteAddress(site, site.live.url)">
+          <template v-if="site.live.url">{{ siteAddress(site, site.live.url) }}</template>
         </span>
         <SiteActions :site="site" />
       </template>
@@ -124,9 +124,6 @@ const controls = computed(() => runtime.controls(props.site));
   [data-view="grid"] .entry-info { min-height: 52px; padding-inline: 4px 0; column-gap: 4px; }
   [data-view="grid"] :deep(.site-icon) { margin-right: 4px; }
   .entry-info :deep(.launch) { padding-inline: .2rem; }
-}
-@container (max-width: 20.5rem) {
-  [data-view="grid"] .entry-address span { display: none; }
 }
 @media (max-width: 900px) {
   [data-view="recent"] :deep(.entry-name) { font-size: .95rem; }

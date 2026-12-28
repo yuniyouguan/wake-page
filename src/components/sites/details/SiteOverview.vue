@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useRuntimeStore } from "@/features/runtime/store";
 import SiteCover from "@/components/sites/shared/SiteCover.vue";
 import { useCopyText } from "@/composables/useCopyText";
-import { sitePath } from "@/features/sites/format";
+import { siteAddress, sitePath } from "@/features/sites/format";
 import { useSitesStore } from "@/features/sites/store";
 import type { Site } from "@/features/sites/types";
 import { explain } from "@/lib/issues";
@@ -60,7 +60,7 @@ const sites = useSitesStore();
         <Check v-if="label === 'sites.copied'" /><Copy v-else />
       </Button>
     </dd>
-    <dd v-else>localhost:{{ site.service.port }}</dd>
+    <dd v-else>{{ siteAddress(site) }}</dd>
     <dt>{{ t("sites.lastUsed") }}</dt>
     <dd>{{ site.lastUsed ? new Date(site.lastUsed).toLocaleString(locale) : t("sites.never") }}</dd>
   </dl>

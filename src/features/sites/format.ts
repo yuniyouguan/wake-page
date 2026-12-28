@@ -4,7 +4,8 @@ import type { SiteConfig } from "@/features/sites/types";
 export const siteTypeLabels: Record<SiteConfig["service"]["driver"], string> = { static: "HTML" };
 
 /** 即使网站已停止也能按保留端口搜索。 */
-export function siteAddress(site: SiteConfig) {
+export function siteAddress(site: SiteConfig, liveUrl?: string | null) {
+  if (liveUrl) return new URL(liveUrl).host;
   return `localhost:${site.service.port}`;
 }
 

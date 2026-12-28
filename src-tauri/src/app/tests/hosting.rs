@@ -10,6 +10,12 @@ async fn serves_only_the_selected_file_and_survives_a_browser_error() {
         app.perform(id, Action::Open)
     );
     assert_eq!(start.outcome, operation::Outcome::Completed, "{start:?}");
+    assert!(
+        start
+            .url
+            .as_deref()
+            .is_some_and(|url| url.starts_with("http://localhost:"))
+    );
     assert_eq!(start.run_id, open.run_id);
     assert_eq!(open.error, Some(OPEN_FAILED));
     assert_eq!(open.status, Status::Running);
@@ -144,6 +150,14 @@ async fn lan_access_switches_the_listener_scope() {
     assert!(app.get(&site.id).await.unwrap().site.service.allow_lan);
     let enabled = app.get(&site.id).await.unwrap();
     assert_eq!(enabled.live.status, Status::Running);
+    let address = url::Url::parse(enabled.live.url.as_deref().unwrap()).unwrap();
+    assert!(
+        address
+            .host_str()
+            .unwrap()
+            .parse::<std::net::Ipv4Addr>()
+            .is_ok()
+    );
     assert_eq!(enabled.site.service.header_timeout_seconds, 15);
     assert_eq!(enabled.site.service.max_connections, 32);
     assert_eq!(enabled.site.service.max_connections_per_peer, 8);

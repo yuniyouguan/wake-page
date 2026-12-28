@@ -49,10 +49,9 @@ const relocated = computed(() => path.value !== sitePath(props.site));
 const { project, checking, error, inspect } = useProjectInspection(path);
 /** 明确确认后才移除网站与历史。 */
 const confirming = ref(false);
-/** 运行中切换网络配置前等待用户确认的目标值。 */
-const pendingServiceOptions = ref<SiteServiceOptions | null>(null);
-const accessDialogOpen = ref(false);
-const accessError = ref("");
+/** 运行中切换网络配置前等待用户确认。 */
+const networkDialogOpen = ref(false);
+const networkError = ref("");
 /** 提交期间防止重复保存。 */
 const saving = ref(false);
 /** 运行期间只允许修改展示信息。 */
@@ -62,59 +61,61 @@ const notice = ref("");
 /** 抽屉底部按钮和表单共用的禁用状态。 */
 const busy = computed(() => saving.value || checking.value);
 
-/** MCP 或其他窗口写入后更新基线，没有本地草稿时同步开关显示。 */
-watch(() => props.site.service.allowLan, value => {
-  const hasLocalDraft = networkChanged.value;
-  persistedAllowLan.value = value;
-  if (!hasLocalDraft) allowLan.value = value;
-});
-watch(() => props.site.service.headerTimeoutSeconds, value => {
-  const hasLocalDraft = networkChanged.value;
-  persistedHeaderTimeoutSeconds.value = value;
-  if (!hasLocalDraft) headerTimeoutSeconds.value = value;
-});
-watch(() => props.site.service.maxConnections, value => {
-  const hasLocalDraft = networkChanged.value;
-  persistedMaxConnections.value = value;
-  if (!hasLocalDraft) maxConnections.value = value;
-});
-watch(() => props.site.service.maxConnectionsPerPeer, value => {
-  const hasLocalDraft = networkChanged.value;
-  persistedMaxConnectionsPerPeer.value = value;
-  if (!hasLocalDraft) maxConnectionsPerPeer.value = value;
-});
-
 const networkOptions = computed<SiteServiceOptions>(() => ({
   allowLan: allowLan.value,
   headerTimeoutSeconds: headerTimeoutSeconds.value,
   maxConnections: maxConnections.value,
   maxConnectionsPerPeer: maxConnectionsPerPeer.value,
 }));
+const allowLanChanged = computed(() => allowLan.value !== persistedAllowLan.value);
+const headerTimeoutChanged = computed(() => headerTimeoutSeconds.value !== persistedHeaderTimeoutSeconds.value);
+const maxConnectionsChanged = computed(() => maxConnections.value !== persistedMaxConnections.value);
+const maxConnectionsPerPeerChanged = computed(() => maxConnectionsPerPeer.value !== persistedMaxConnectionsPerPeer.value);
 const networkChanged = computed(() =>
-  allowLan.value !== persistedAllowLan.value
-  || headerTimeoutSeconds.value !== persistedHeaderTimeoutSeconds.value
-  || maxConnections.value !== persistedMaxConnections.value
-  || maxConnectionsPerPeer.value !== persistedMaxConnectionsPerPeer.value,
+  allowLanChanged.value
+  || headerTimeoutChanged.value
+  || maxConnectionsChanged.value
+  || maxConnectionsPerPeerChanged.value,
 );
 
+/** MCP 或其他窗口写入后更新基线，没有本地草稿时同步开关显示。 */
+watch(() => props.site.service.allowLan, value => {
+  const hasLocalDraft = allowLanChanged.value;
+  persistedAllowLan.value = value;
+  if (!hasLocalDraft) allowLan.value = value;
+});
+watch(() => props.site.service.headerTimeoutSeconds, value => {
+  const hasLocalDraft = headerTimeoutChanged.value;
+  persistedHeaderTimeoutSeconds.value = value;
+  if (!hasLocalDraft) headerTimeoutSeconds.value = value;
+});
+watch(() => props.site.service.maxConnections, value => {
+  const hasLocalDraft = maxConnectionsChanged.value;
+  persistedMaxConnections.value = value;
+  if (!hasLocalDraft) maxConnections.value = value;
+});
+watch(() => props.site.service.maxConnectionsPerPeer, value => {
+  const hasLocalDraft = maxConnectionsPerPeerChanged.value;
+  persistedMaxConnectionsPerPeer.value = value;
+  if (!hasLocalDraft) maxConnectionsPerPeer.value = value;
+});
+
 /** 停止状态沿用保存按钮，运行状态在确认后立即重启并提交。 */
-function cancelLanAccessChange() {
-  accessDialogOpen.value = false;
-  pendingServiceOptions.value = null;
-  accessError.value = "";
+function cancelNetworkChange() {
+  networkDialogOpen.value = false;
+  networkError.value = "";
 }
 
-async function confirmLanAccessChange() {
-  const options = pendingServiceOptions.value;
-  if (options === null) return;
+async function confirmNetworkChange() {
   saving.value = true;
-  accessError.value = "";
+  networkError.value = "";
   try {
     await sites.updateSettings({
       id: props.site.id,
       name: name.value,
       category: category.value,
     });
+    const options = networkOptions.value;
     await sites.setAccess(props.site.id, options);
     allowLan.value = options.allowLan;
     persistedAllowLan.value = options.allowLan;
@@ -124,11 +125,10 @@ async function confirmLanAccessChange() {
     persistedMaxConnections.value = options.maxConnections;
     maxConnectionsPerPeer.value = options.maxConnectionsPerPeer;
     persistedMaxConnectionsPerPeer.value = options.maxConnectionsPerPeer;
-    accessDialogOpen.value = false;
-    pendingServiceOptions.value = null;
+    networkDialogOpen.value = false;
     notice.value = t("detail.saved");
   } catch (cause) {
-    accessError.value = explain(cause);
+    networkError.value = explain(cause);
   } finally {
     saving.value = false;
   }
@@ -145,9 +145,8 @@ async function submit(action: "save" | "remove") {
       return;
     }
     if (locked.value && networkChanged.value) {
-      pendingServiceOptions.value = networkOptions.value;
-      accessError.value = "";
-      accessDialogOpen.value = true;
+      networkError.value = "";
+      networkDialogOpen.value = true;
       return;
     }
     await sites.updateSettings({
@@ -246,16 +245,16 @@ defineExpose({ busy: computed(() => busy.value || confirming.value), notice });
     </div>
   </div>
 
-  <AlertDialogRoot :open="accessDialogOpen" @update:open="open => { if (!open) cancelLanAccessChange() }">
+  <AlertDialogRoot :open="networkDialogOpen" @update:open="open => { if (!open) cancelNetworkChange() }">
     <AlertDialogPortal>
-      <AlertDialogOverlay class="access-dialog-overlay" />
-      <AlertDialogContent class="access-dialog">
+      <AlertDialogOverlay class="network-dialog-overlay" />
+      <AlertDialogContent class="network-dialog">
         <AlertDialogTitle>{{ t("detail.networkConfirmTitle") }}</AlertDialogTitle>
         <AlertDialogDescription>{{ t("detail.networkConfirm") }}</AlertDialogDescription>
-        <p v-if="accessError" role="alert" class="text-destructive">{{ accessError }}</p>
-        <div class="access-dialog-actions">
-          <Button type="button" variant="ghost" :disabled="saving" @click="cancelLanAccessChange">{{ t("dialogs.cancel") }}</Button>
-          <Button type="button" :disabled="saving" @click="confirmLanAccessChange">
+        <p v-if="networkError" role="alert" class="text-destructive">{{ networkError }}</p>
+        <div class="network-dialog-actions">
+          <Button type="button" variant="ghost" :disabled="saving" @click="cancelNetworkChange">{{ t("dialogs.cancel") }}</Button>
+          <Button type="button" :disabled="saving" @click="confirmNetworkChange">
             {{ t(saving ? "detail.restarting" : "detail.networkConfirmAction") }}
           </Button>
         </div>
@@ -296,8 +295,8 @@ form :deep(input:disabled), form :deep(input:read-only) { color: var(--muted-for
 .lan-access small { color: var(--muted-foreground); font-size: .82rem; line-height: 1.4; }
 .confirmation p { margin-block: 4px 12px; }
 .confirmation button + button { margin-left: 8px; }
-.access-dialog-overlay { position: fixed; inset: 0; z-index: 20; background: #080e225e; backdrop-filter: blur(4px); }
-.access-dialog {
+.network-dialog-overlay { position: fixed; inset: 0; z-index: 20; background: #080e225e; backdrop-filter: blur(4px); }
+.network-dialog {
   position: fixed;
   inset: 50% auto auto 50%;
   z-index: 21;
@@ -308,7 +307,7 @@ form :deep(input:disabled), form :deep(input:read-only) { color: var(--muted-for
   background: var(--card);
   box-shadow: var(--floating-shadow);
 }
-.access-dialog h2 { font-size: 1.05rem; font-weight: 610; }
-.access-dialog p { margin-top: .5rem; color: var(--muted-foreground); font-size: .87rem; }
-.access-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 1.25rem; }
+.network-dialog h2 { font-size: 1.05rem; font-weight: 610; }
+.network-dialog p { margin-top: .5rem; color: var(--muted-foreground); font-size: .87rem; }
+.network-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 1.25rem; }
 </style>

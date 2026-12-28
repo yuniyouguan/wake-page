@@ -209,21 +209,6 @@ impl Site {
             created_at: row.created_at,
         })
     }
-
-    /// 由运行时和显示层共用固定本机地址，保留嵌套入口的相对资源基准。
-    pub fn url(&self) -> String {
-        let mut url = format!("http://localhost:{}/", self.service.port);
-        if self.entry.contains('/') {
-            let mut nested = url::Url::parse(&url).expect("本地 HTTP 地址");
-            // 入口是磁盘文件名。逐段编码可区分文件名中的 %20 和实际空格。
-            nested
-                .path_segments_mut()
-                .expect("HTTP 路径")
-                .extend(self.entry.split('/'));
-            url = nested.to_string();
-        }
-        url
-    }
 }
 
 /// 分类选择器和排序界面共用的数据。

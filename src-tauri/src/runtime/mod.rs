@@ -1,7 +1,9 @@
 //! 运行时只持有本次唤页实际创建的服务。网站配置、运行历史和实时状态互相独立。
 
+mod address;
 mod state;
 mod static_http;
+pub(crate) use address::site_url;
 pub use state::{CaptureState, Live, Phase, Status};
 pub use static_http::Server;
 

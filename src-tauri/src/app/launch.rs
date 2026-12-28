@@ -7,7 +7,7 @@ use crate::{
     error::{CANCELLED, Issue, Result},
     history::{End, Event, Run},
     project,
-    runtime::{Instance, Phase, Server, Slot},
+    runtime::{Instance, Phase, Server, Slot, site_url},
 };
 use std::{path::PathBuf, sync::Arc};
 use tokio::sync::oneshot;
@@ -88,9 +88,16 @@ impl Library {
             );
             op.observe(slot.snapshot());
             self.progress(op);
-            let (mut server, exit) =
-                Server::start(&site, self.db.clone(), self.changes.clone(), cancel).await?;
-            if let Err(error) = slot.ready(site.url(), &self.changes) {
+            let url = site_url(&site);
+            let (mut server, exit) = Server::start(
+                &site,
+                url.clone(),
+                self.db.clone(),
+                self.changes.clone(),
+                cancel,
+            )
+            .await?;
+            if let Err(error) = slot.ready(url, &self.changes) {
                 server.stop().await;
                 return Err(error);
             }
