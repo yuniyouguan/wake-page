@@ -49,8 +49,7 @@ const relocated = computed(() => path.value !== sitePath(props.site));
 const { project, checking, error, inspect } = useProjectInspection(path);
 /** 明确确认后才移除网站与历史。 */
 const confirming = ref(false);
-/** 运行中切换网络配置前等待用户确认的目标值。 */
-const pendingNetworkOptions = ref<SiteServiceOptions | null>(null);
+/** 运行中切换网络配置前等待用户确认。 */
 const networkDialogOpen = ref(false);
 const networkError = ref("");
 /** 提交期间防止重复保存。 */
@@ -104,13 +103,10 @@ watch(() => props.site.service.maxConnectionsPerPeer, value => {
 /** 停止状态沿用保存按钮，运行状态在确认后立即重启并提交。 */
 function cancelNetworkChange() {
   networkDialogOpen.value = false;
-  pendingNetworkOptions.value = null;
   networkError.value = "";
 }
 
 async function confirmNetworkChange() {
-  const options = pendingNetworkOptions.value;
-  if (options === null) return;
   saving.value = true;
   networkError.value = "";
   try {
@@ -119,6 +115,7 @@ async function confirmNetworkChange() {
       name: name.value,
       category: category.value,
     });
+    const options = networkOptions.value;
     await sites.setAccess(props.site.id, options);
     allowLan.value = options.allowLan;
     persistedAllowLan.value = options.allowLan;
@@ -129,7 +126,6 @@ async function confirmNetworkChange() {
     maxConnectionsPerPeer.value = options.maxConnectionsPerPeer;
     persistedMaxConnectionsPerPeer.value = options.maxConnectionsPerPeer;
     networkDialogOpen.value = false;
-    pendingNetworkOptions.value = null;
     notice.value = t("detail.saved");
   } catch (cause) {
     networkError.value = explain(cause);
@@ -149,7 +145,6 @@ async function submit(action: "save" | "remove") {
       return;
     }
     if (locked.value && networkChanged.value) {
-      pendingNetworkOptions.value = networkOptions.value;
       networkError.value = "";
       networkDialogOpen.value = true;
       return;
