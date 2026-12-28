@@ -78,6 +78,7 @@ async fn occupied_port_can_be_retried_and_directory_assets_are_scoped() {
         category: "tools".into(),
         port: None,
         path: None,
+        allow_lan: None,
     })
     .await
     .unwrap();
@@ -115,6 +116,47 @@ async fn occupied_port_can_be_retried_and_directory_assets_are_scoped() {
     next.remove(id).await.unwrap();
     assert!(history::recent(&next.db, id, 50).await.unwrap().is_empty());
     assert!(PathBuf::from(&site.folder).join(ENTRY).exists());
+}
+
+/// 运行中切换局域网访问会短暂停止并恢复实例，同时更新监听范围。
+#[tokio::test]
+async fn lan_access_switches_the_listener_scope() {
+    let (_tmp, app, site) = fixture(true, |_| Ok(())).await;
+    let url = format!("http://127.0.0.1:{}/", site.service.port);
+    let client = local_http();
+
+    let first = app.perform(&site.id, Action::Start).await;
+    assert_eq!(first.status, Status::Running);
+    app.set_allow_lan(&site.id, true).await.unwrap();
+    assert!(app.get(&site.id).await.unwrap().site.service.allow_lan);
+    let enabled = app.get(&site.id).await.unwrap();
+    assert_eq!(enabled.live.status, Status::Running);
+    assert_ne!(enabled.live.run_id, first.run_id);
+    assert_eq!(
+        client
+            .get(&url)
+            .header("Host", format!("192.168.1.20:{}", site.service.port))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    app.set_allow_lan(&site.id, false).await.unwrap();
+    let disabled = app.get(&site.id).await.unwrap();
+    assert_eq!(disabled.live.status, Status::Running);
+    assert_ne!(disabled.live.run_id, enabled.live.run_id);
+    assert_eq!(
+        client
+            .get(&url)
+            .header("Host", format!("192.168.1.20:{}", site.service.port))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    app.shutdown().await;
 }
 
 /// 目录内的自定义入口使用自身相对位置，配置文件不作为网页资源暴露。

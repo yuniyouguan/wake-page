@@ -24,6 +24,8 @@ pub struct Import {
     pub port: Option<u16>,
     /// 当前只支持 browser。
     pub open_mode: Option<String>,
+    /// 是否把静态服务绑定到所有 IPv4 网卡，默认仅回环地址。
+    pub allow_lan: Option<bool>,
 }
 
 /// 编辑时只提交用户能修改的字段，保留历史和收藏顺序。
@@ -40,6 +42,8 @@ pub struct Update {
     pub port: Option<u16>,
     /// 重新定位时传入新的原始路径。
     pub path: Option<PathBuf>,
+    /// 是否允许局域网访问。运行中由访问配置流程负责重启服务。
+    pub allow_lan: Option<bool>,
 }
 
 /// 单次导入结果可用于区分复用已有记录和新建记录。
@@ -58,6 +62,9 @@ pub struct Service {
     pub driver: String,
     pub port: u16,
     pub scope: Scope,
+    /// 是否绑定 0.0.0.0，默认仅绑定 127.0.0.1。
+    #[serde(rename = "allowLan")]
+    pub allow_lan: bool,
 }
 
 /// 供主界面展示的网站配置摘要，不包含高频日志和句柄。
@@ -110,6 +117,7 @@ impl Site {
                 driver: main.driver,
                 port: main.port,
                 scope,
+                allow_lan: main.allow_lan,
             },
             open_mode: row.open_mode,
             favorite_order: row.favorite_order,

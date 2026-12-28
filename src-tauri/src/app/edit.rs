@@ -1,12 +1,12 @@
 //! 网站、分类、收藏和历史的写入与通知。桌面和 MCP 不再各自安排刷新。
 
-use super::Library;
+use super::{Library, Operation};
 use crate::{
     catalog::{self, CategoryDraft, Import, ImportResult, Update, categories},
     changes::Change,
     error::{RUNNING, Result},
     history::{self, End},
-    runtime::Phase,
+    runtime::{Phase, Status},
 };
 
 use tokio_util::task::task_tracker::TaskTrackerToken;
@@ -35,10 +35,10 @@ impl Library {
         let _edit = self.begin_edit()?;
         let id = draft.id.clone();
         let slot = self.slots.slot(&id)?;
-        let instance = slot.instance.lock().await;
+        let _instance = slot.instance.lock().await;
         let moved = draft.path.is_some();
-        let launch_changed = moved || draft.port.is_some();
-        if launch_changed && instance.is_some() {
+        let launch_changed = moved || draft.port.is_some() || draft.allow_lan.is_some();
+        if launch_changed && !matches!(slot.snapshot().status, Status::Stopped | Status::Failed) {
             return Err(RUNNING);
         }
         catalog::update(&self.db, draft).await?;
@@ -51,6 +51,34 @@ impl Library {
         } else {
             self.changes.send(Change::Sites);
         }
+        Ok(())
+    }
+
+    /// 访问范围变更复用写入、停止和恢复流程，桌面与 MCP 共用同一条链路。
+    pub async fn set_allow_lan(
+        self: &std::sync::Arc<Self>,
+        id: &str,
+        allow_lan: bool,
+    ) -> Result<()> {
+        let _edit = self.begin_edit()?;
+        let slot = self.slots.slot(id)?;
+        let mut current = slot.instance.lock().await;
+        let site = catalog::get(&self.db, id).await?;
+        if site.service.allow_lan == allow_lan {
+            return Ok(());
+        }
+        if current.is_none() {
+            catalog::update_access(&self.db, id, allow_lan).await?;
+            slot.publish(Phase::Stopped, &self.changes);
+            return Ok(());
+        }
+
+        catalog::update_access(&self.db, id, allow_lan).await?;
+        let mut op = Operation::new(id);
+        op.run_id = current.as_ref().map(|instance| instance.run.id.clone());
+        self.stop(&slot, &mut current, End::Stopped, Some(&op.operation_id))
+            .await;
+        *current = Some(self.start(&slot, &mut op).await?);
         Ok(())
     }
 

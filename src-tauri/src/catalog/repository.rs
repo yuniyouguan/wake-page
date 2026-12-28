@@ -98,6 +98,7 @@ pub async fn import(db: &DatabaseConnection, input: Import) -> Result<ImportResu
         working_dir: ".".into(),
         port,
         serve_scope: detected.scope.as_str().into(),
+        allow_lan: input.allow_lan.unwrap_or(false),
     };
     site::Entity::insert(row.clone().into_active_model())
         .exec(&txn)
@@ -130,7 +131,7 @@ pub async fn update(db: &DatabaseConnection, draft: Update) -> Result<()> {
         updated_at: Set(Utc::now().timestamp_millis()),
         ..Default::default()
     };
-    if project.is_some() || draft.port.is_some() {
+    if project.is_some() || draft.port.is_some() || draft.allow_lan.is_some() {
         let mut main = service::ActiveModel {
             site_id: Set(draft.id.clone()),
             service_key: Set(MAIN_SERVICE.into()),
@@ -138,6 +139,9 @@ pub async fn update(db: &DatabaseConnection, draft: Update) -> Result<()> {
         };
         if let Some(port) = draft.port {
             main.port = Set(assign_port(&txn, Some(port), Some(&draft.id)).await?);
+        }
+        if let Some(allow_lan) = draft.allow_lan {
+            main.allow_lan = Set(allow_lan);
         }
         if let Some(project) = project {
             if existing(&txn, &project)
@@ -155,6 +159,19 @@ pub async fn update(db: &DatabaseConnection, draft: Update) -> Result<()> {
     }
     site::Entity::update(row).exec(&txn).await?;
     txn.commit().await?;
+    Ok(())
+}
+
+/// 仅修改监听范围，避免 MCP 为了改一个开关覆盖名称或分类。
+pub async fn update_access(db: &DatabaseConnection, id: &str, allow_lan: bool) -> Result<()> {
+    service::Entity::update(service::ActiveModel {
+        site_id: Set(id.to_owned()),
+        service_key: Set(MAIN_SERVICE.into()),
+        allow_lan: Set(allow_lan),
+        ..Default::default()
+    })
+    .exec(db)
+    .await?;
     Ok(())
 }
 

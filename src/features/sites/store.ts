@@ -113,6 +113,11 @@ export const useSitesStore = defineStore("sites", () => {
     return save(invoke<void>("update_site", { input }));
   }
 
+  /** 修改监听范围，运行中的网站由原生端负责短暂停止并恢复。 */
+  function setAccess(siteId: string, allowLan: boolean) {
+    return save(invoke<void>("set_site_access", { siteId, allowLan }));
+  }
+
   /** 仅在后端确认移除后更新列表。 */
   function remove(id: string) {
     return save(invoke<void>("remove_site", { id }));
@@ -147,6 +152,6 @@ export const useSitesStore = defineStore("sites", () => {
   return {
     ready, problem, reload, items, byId, categories, category, choices, running, recent,
     favorites, search, isFavorite, toggleFavorite, moveFavorite, moveCategory, saveCategory, removeCategory,
-    chooseProject, inspectProject, add, updateSettings, remove, readCover, refreshCover, openFolder,
+    chooseProject, inspectProject, add, updateSettings, setAccess, remove, readCover, refreshCover, openFolder,
   };
 });

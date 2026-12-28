@@ -28,6 +28,16 @@ pub struct Target {
     pub site_id: String,
 }
 
+/// 修改网站的网络监听范围。
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Access {
+    /// 由导入或查询返回的网站标识。
+    pub site_id: String,
+    /// 开启后绑定 0.0.0.0，关闭后仅绑定 127.0.0.1。
+    pub allow_lan: bool,
+}
+
 /// 单个网站和指定操作的最新快照。
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

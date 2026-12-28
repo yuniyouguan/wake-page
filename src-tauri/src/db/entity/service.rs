@@ -20,6 +20,8 @@ pub struct Model {
     pub port: u16,
     /// 显式授权的资源范围。
     pub serve_scope: String,
+    /// 是否允许局域网访问，SQLite 中使用 0/1 保存。
+    pub allow_lan: bool,
 }
 
 /// 通过外键直接查询所属网站。

@@ -5,6 +5,7 @@ mod m20261227_000002_activity;
 mod m20261227_000003_resume;
 mod m20261227_000004_interrupted_at;
 mod m20261228_000005_run_events;
+mod m20261228_000006_lan_access;
 
 use sea_orm::{DatabaseConnection, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -21,6 +22,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261227_000003_resume::Migration),
             Box::new(m20261227_000004_interrupted_at::Migration),
             Box::new(m20261228_000005_run_events::Migration),
+            Box::new(m20261228_000006_lan_access::Migration),
         ]
     }
 }

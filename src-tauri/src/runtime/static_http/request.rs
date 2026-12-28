@@ -14,6 +14,7 @@ use axum::{
     routing::get,
 };
 use percent_encoding::percent_decode_str;
+use std::net::Ipv4Addr;
 use std::{path::PathBuf, sync::Arc};
 use tokio::sync::mpsc;
 use tower_http::services::ServeFile;
@@ -55,8 +56,11 @@ async fn serve(State(root): State<Arc<Root>>, req: Request) -> Response {
         .get(header::HOST)
         .and_then(|value| Authority::try_from(value.as_bytes()).ok())
         .is_some_and(|host| {
-            (host.host() == "127.0.0.1" || host.host().eq_ignore_ascii_case("localhost"))
-                && host.port_u16().unwrap_or(80) == site.service.port
+            let port_matches = host.port_u16().unwrap_or(80) == site.service.port;
+            let local_name =
+                host.host() == "127.0.0.1" || host.host().eq_ignore_ascii_case("localhost");
+            let lan_address = site.service.allow_lan && host.host().parse::<Ipv4Addr>().is_ok();
+            port_matches && (local_name || lan_address)
         });
     if !local {
         return StatusCode::FORBIDDEN.into_response();

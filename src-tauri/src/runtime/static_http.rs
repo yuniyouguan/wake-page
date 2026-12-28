@@ -1,4 +1,4 @@
-//! 回环端口的绑定、就绪检查、取消和统计排空。
+//! 静态网站端口的绑定、就绪检查、取消和统计排空。
 
 mod request;
 
@@ -44,7 +44,12 @@ impl Server {
         changes: Signals,
         cancel: CancellationToken,
     ) -> Result<(Self, oneshot::Receiver<()>)> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, site.service.port))
+        let bind = if site.service.allow_lan {
+            Ipv4Addr::UNSPECIFIED
+        } else {
+            Ipv4Addr::LOCALHOST
+        };
+        let listener = TcpListener::bind((bind, site.service.port))
             .await
             .map_err(|e| {
                 if e.kind() == io::ErrorKind::AddrInUse {
