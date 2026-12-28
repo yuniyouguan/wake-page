@@ -99,11 +99,7 @@ WHEN (
 ) > 10000
 BEGIN
     DELETE FROM site_daily_stats
-    WHERE rowid = (
-        SELECT rowid FROM site_daily_stats
-        WHERE site_id = NEW.site_id AND day = NEW.day
-        ORDER BY rowid ASC LIMIT 1
-    );
+    WHERE rowid = NEW.rowid;
 END;
 
 CREATE TABLE IF NOT EXISTS site_resume (

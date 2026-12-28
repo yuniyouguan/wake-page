@@ -121,7 +121,7 @@ async fn pending_page_views_are_merged_and_drained_across_batches() {
 #[tokio::test]
 async fn daily_visitor_rows_are_bounded() {
     use crate::db::entity::traffic;
-    use sea_orm::{ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter};
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 
     let (_tmp, app, site) = fixture(true, |_| Ok(())).await;
     let day = chrono::Local::now().date_naive().to_string();
@@ -134,12 +134,13 @@ async fn daily_visitor_rows_are_bounded() {
         ))
         .await
         .unwrap();
-    let count = traffic::Entity::find()
+    let rows = traffic::Entity::find()
         .filter(traffic::Column::SiteId.eq(site.id))
         .filter(traffic::Column::Day.eq(day))
-        .count(&app.db)
+        .all(&app.db)
         .await
         .unwrap();
-    assert_eq!(count, 10_000);
+    assert_eq!(rows.len(), 10_000);
+    assert_eq!(rows.iter().map(|row| row.views).sum::<i64>(), 10_000);
     app.shutdown().await;
 }
