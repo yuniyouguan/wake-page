@@ -57,17 +57,13 @@ const lastUsed = computed(() => {
 .running-row { display: grid; align-items: center; column-gap: 8px; grid-template-columns: 1.3fr .65fr 1.2fr 1fr auto; }
 .site-entry .entry-info {
   padding-inline: 0;
-  min-height: 48px;
+  min-height: var(--site-row-height, 48px);
   font-size: .92rem;
 }
 .site-entry .entry-actions { gap: 12px; }
 .site-entry + .site-entry { box-shadow: inset 0 1px var(--border); }
 .site-entry :deep(.entry-name) { font-size: .97rem; }
 .site-entry :deep(.text-action) { font-size: .9rem; min-width: 4.8rem; }
-/* 矮窗口下适当收紧列表行距。 */
-@media (max-height: 840px) {
-  .site-entry .library-row { min-height: 44px; }
-}
 @media (max-width: 900px) {
   .running-row { grid-template-columns: minmax(0, 1fr) 5.2rem 7.4rem 6.2rem auto; }
   .site-entry .entry-actions { gap: 4px; }

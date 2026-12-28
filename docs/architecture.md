@@ -53,7 +53,8 @@
 
 - `layout/PageOutlet.vue` 管理页面切换、加载提示和切换后的焦点。`layout/title-bar/`、`layout/skill/` 和 `layout/updates/` 分别承载标题栏、Skill 引导和更新界面。
 - 工作台由 `home/overview/` 的统计卡、`home/quick-launch/` 的快速启动列表和 `home/running/` 的运行列表组成。运行行共用一只秒级时钟。收藏的临时顺序和串行保存由网站库 Store 内的 `useFavorites` 管理。
-- `views/SitesView.vue` 用 `useSiteFilters` 管理筛选、排序和浏览位置。`sites/library/` 下的工具栏和结果列表共用筛选结果。列表将实际测量的元素交给 `useSiteCapacity`，切换网格、列表或缩放窗口时保留浏览位置。
+- `views/SitesView.vue` 用 `useSiteFilters` 管理筛选、排序和浏览位置。`sites/library/` 下的工具栏和结果列表共用筛选结果。切换视图或缩放时，分页按上次手动翻页时的首项索引重新定位。
+- `useSiteCapacity` 扣除工具栏、表头和页脚后，先按最小行高算整页容量，再分配余量。列表行高为 44–48px，末页沿用整页行高。网站库网格按每行至少 176px 排列，拉宽时调整预览裁切和列数。工作台快速启动仍按预览宽度计算最小高度。
 - `sites/shared/` 复用网站卡片、列表行、标识与操作区。卡片和行共用 `site-layout.css` 的列宽规则。启动、取消和停止的条件由运行 Store 统一计算。分类列表、单行操作和表单在 `sites/categories/`，导入、搜索和详情分属 `sites/import/`、`sites/search/` 和 `sites/details/`。
 - `stores/sitePanels.ts` 维护当前弹窗和抽屉。`layout/dialogs/AppDialog.vue` 组合面板内容，`features/panels/` 管理入口定位与焦点归还。统计抽屉中的图表和明细表使用 `components/statistics/` 下的同一组数据。
 - `src/assets/style.css` 统一控件、卡片、弹窗和胶囊的圆角。卡片缩略图和菜单项根据外框与内边距保持同心。支持 `corner-shape` 的 WebView 使用连续曲线，其他版本保留标准圆角。圆点、胶囊和滑块仍使用正圆弧。

@@ -319,6 +319,8 @@
   min-height: 0;
   --page-offset: 16px;
 }
+/* 网站库固定使用紧凑间距，拉宽窗口时工具栏和页脚不会挤掉一行。 */
+.page-scroll[data-page="sites"] { --card-gap: 12px; }
 .page-scroll:has(+ .page-scroll) { --page-offset: -16px; }
 /* 共用的添加入口和滚动条只显示当前页的一份。 */
 .page-scroll[inert] :is(.add-site, [data-slot="scroll-area-scrollbar"]) { visibility: hidden; }

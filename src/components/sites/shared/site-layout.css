@@ -17,8 +17,6 @@
   .site-grid { --site-columns: 4; }
 }
 .site-list {
-  --site-columns: 1;
-  row-gap: 0;
   padding-inline: 16px;
 }
 /* 列头和每一行共用列宽，停止后操作数量减少也不会错位。 */
