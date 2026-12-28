@@ -61,6 +61,16 @@ pub async fn update_site(state: State<'_, Backend>, input: Update) -> Result<()>
     state.library()?.update(input).await
 }
 
+/// 修改局域网访问范围。运行中的网站会短暂停止并按新范围恢复。
+#[tauri::command]
+pub async fn set_site_access(
+    state: State<'_, Backend>,
+    site_id: String,
+    allow_lan: bool,
+) -> Result<()> {
+    state.library()?.set_allow_lan(&site_id, allow_lan).await
+}
+
 /// 在停止受管服务后清理登记。
 #[tauri::command]
 pub async fn remove_site(state: State<'_, Backend>, id: String) -> Result<()> {

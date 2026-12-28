@@ -63,6 +63,7 @@ pub fn run() {
             commands::sites::library_snapshot,
             commands::sites::import_site,
             commands::sites::update_site,
+            commands::sites::set_site_access,
             commands::sites::remove_site,
             commands::sites::save_favorites,
             commands::sites::control_site,

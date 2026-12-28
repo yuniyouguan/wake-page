@@ -31,4 +31,18 @@ export default defineConfig({
       ignored: ["**/src-tauri/**"],
     },
   },
+  build: {
+    // Reka UI 是共享的运行时原语，独立缓存后避免把主入口推过体积阈值。
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{
+            name: "reka-ui",
+            test: /node_modules[\\/]reka-ui[\\/]/,
+            priority: 20,
+          }],
+        },
+      },
+    },
+  },
 });

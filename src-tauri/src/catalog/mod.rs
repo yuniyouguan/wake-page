@@ -7,7 +7,7 @@ mod repository;
 
 pub use model::{Category, CategoryDraft, Import, ImportResult, Site, Update};
 pub use query::{get, ids, list};
-pub use repository::{favorites, import, mark_opened, remove, update};
+pub use repository::{favorites, import, mark_opened, remove, update, update_access};
 
 /// 当前网站唯一对外提供访问的主服务标识。
 pub const MAIN_SERVICE: &str = "main";

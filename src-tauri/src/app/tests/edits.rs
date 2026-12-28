@@ -43,6 +43,7 @@ async fn relocated_site_keeps_identity_and_separates_history_from_active_run() {
         category: "tools".into(),
         port: None,
         path,
+        allow_lan: None,
     };
     app.update(draft(Some(moved.clone()))).await.unwrap();
     let active = app.perform(id, Action::Start).await;
