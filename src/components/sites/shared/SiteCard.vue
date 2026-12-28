@@ -35,8 +35,8 @@ const controls = computed(() => runtime.controls(props.site));
       </SiteActions>
       <template v-else>
         <SiteStatus :status="site.live.status" />
-        <span class="entry-address" :title="siteAddress(site)">
-          <template v-if="site.live.url"><span>localhost:</span>{{ site.service.port }}</template>
+        <span class="entry-address" :title="siteAddress(site, site.live.url)">
+          <template v-if="site.live.url">{{ siteAddress(site, site.live.url) }}</template>
         </span>
         <SiteActions :site="site" />
       </template>

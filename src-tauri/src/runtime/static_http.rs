@@ -50,6 +50,7 @@ impl Server {
     /// 返回意外退出通知，正常取消不会作为故障报告。
     pub async fn start(
         site: &Site,
+        url: String,
         db: DatabaseConnection,
         changes: Signals,
         cancel: CancellationToken,
@@ -100,7 +101,7 @@ impl Server {
         let ready = tokio::select! {
             biased;
             _ = server.cancel.cancelled() => Err(CANCELLED),
-            result = probe(site) => result,
+            result = probe(url) => result,
         };
         if let Err(issue) = ready {
             server.stop().await;
@@ -240,14 +241,13 @@ impl Drop for ConnectionPermit {
 }
 
 /// HEAD 与实际请求经过同一访问边界，不计入访问次数。
-async fn probe(site: &Site) -> Result<()> {
+async fn probe(url: String) -> Result<()> {
     let client = reqwest::Client::builder()
         .no_proxy()
         .timeout(Duration::from_secs(5))
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|_| START_FAILED)?;
-    let url = site.url().replacen("localhost", "127.0.0.1", 1);
     let response = client.head(url).send().await.map_err(|_| START_FAILED)?;
     if !response.status().is_success() {
         return Err(START_FAILED);

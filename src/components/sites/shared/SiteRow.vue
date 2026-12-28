@@ -38,8 +38,8 @@ const lastUsed = computed(() => {
       <SiteIdentity :site="site" />
       <span v-if="!running" class="entry-type">{{ siteTypeLabels[site.service.driver] }}</span>
       <SiteStatus :status="site.live.status" />
-      <span class="entry-address" :title="siteAddress(site)">
-        <span v-if="running">localhost:</span>{{ site.service.port }}
+      <span class="entry-address" :title="siteAddress(site, running ? site.live.url : null)">
+        {{ siteAddress(site, running ? site.live.url : null) }}
       </span>
       <span v-if="running" class="duration" :title="t('home.uptime')"><Clock3 /> {{ duration }}</span>
       <span v-else class="last-used truncate" :title="site.lastUsed ? new Date(site.lastUsed).toLocaleString(locale) : undefined">

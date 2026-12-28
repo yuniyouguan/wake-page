@@ -96,7 +96,10 @@ impl WakePage {
         let query = input.query.unwrap_or_default().trim().to_lowercase();
         let snapshot = app.snapshot().await?;
         let sites = snapshot.sites.into_iter()
-            .filter(|s| s.site.name.to_lowercase().contains(&query) || s.site.url().contains(&query))
+            .filter(|s| {
+                s.site.name.to_lowercase().contains(&query)
+                    || s.site.service.port.to_string().contains(&query)
+            })
             .map(|s| json!({
                 "siteId": s.site.id, "name": s.site.name, "root": s.site.folder, "entry": s.site.entry,
                 "port": s.site.service.port, "status": s.live.status, "category": s.site.category,
