@@ -3,7 +3,7 @@
 use super::requests::*;
 use crate::{
     app::{Action, Backend},
-    catalog::{self, Import, ServiceOptions},
+    catalog::{self, Import, ServiceOptionsPatch},
     error::{Issue, Result as AppResult},
     history, project,
 };
@@ -150,20 +150,13 @@ impl WakePage {
         Parameters(input): Parameters<Access>,
     ) -> AppResult<CallToolResult> {
         let app = self.0.library()?;
-        let item = app.get(&input.site_id).await?;
         app.set_service_options(
             &input.site_id,
-            ServiceOptions {
+            ServiceOptionsPatch {
                 allow_lan: input.allow_lan,
-                header_timeout_seconds: input
-                    .header_timeout_seconds
-                    .unwrap_or(item.site.service.header_timeout_seconds),
-                max_connections: input
-                    .max_connections
-                    .unwrap_or(item.site.service.max_connections),
-                max_connections_per_peer: input
-                    .max_connections_per_peer
-                    .unwrap_or(item.site.service.max_connections_per_peer),
+                header_timeout_seconds: input.header_timeout_seconds,
+                max_connections: input.max_connections,
+                max_connections_per_peer: input.max_connections_per_peer,
             },
         )
         .await?;

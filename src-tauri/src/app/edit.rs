@@ -2,7 +2,10 @@
 
 use super::{Library, Operation};
 use crate::{
-    catalog::{self, CategoryDraft, Import, ImportResult, ServiceOptions, Update, categories},
+    catalog::{
+        self, CategoryDraft, Import, ImportResult, ServiceOptions, ServiceOptionsPatch, Update,
+        categories,
+    },
     changes::Change,
     error::{RUNNING, Result},
     history::{self, End},
@@ -63,12 +66,24 @@ impl Library {
     pub async fn set_service_options(
         self: &std::sync::Arc<Self>,
         id: &str,
-        options: ServiceOptions,
+        patch: ServiceOptionsPatch,
     ) -> Result<()> {
         let _edit = self.begin_edit()?;
         let slot = self.slots.slot(id)?;
         let mut current = slot.instance.lock().await;
         let site = catalog::get(&self.db, id).await?;
+        let options = ServiceOptions {
+            allow_lan: patch.allow_lan,
+            header_timeout_seconds: patch
+                .header_timeout_seconds
+                .unwrap_or(site.service.header_timeout_seconds),
+            max_connections: patch
+                .max_connections
+                .unwrap_or(site.service.max_connections),
+            max_connections_per_peer: patch
+                .max_connections_per_peer
+                .unwrap_or(site.service.max_connections_per_peer),
+        };
         if site.service.allow_lan == options.allow_lan
             && site.service.header_timeout_seconds == options.header_timeout_seconds
             && site.service.max_connections == options.max_connections

@@ -2,7 +2,7 @@
 
 use crate::{
     app::{Action, Backend, Summary},
-    catalog::{self, Category, Import, ImportResult, ServiceOptions, Update},
+    catalog::{self, Category, Import, ImportResult, ServiceOptions, ServiceOptionsPatch, Update},
     error::Result,
     history::{self, Record},
     statistics::{self, Daily},
@@ -70,7 +70,15 @@ pub async fn set_site_access(
 ) -> Result<()> {
     state
         .library()?
-        .set_service_options(&site_id, options)
+        .set_service_options(
+            &site_id,
+            ServiceOptionsPatch {
+                allow_lan: options.allow_lan,
+                header_timeout_seconds: Some(options.header_timeout_seconds),
+                max_connections: Some(options.max_connections),
+                max_connections_per_peer: Some(options.max_connections_per_peer),
+            },
+        )
         .await
 }
 

@@ -110,6 +110,11 @@ async function confirmLanAccessChange() {
   saving.value = true;
   accessError.value = "";
   try {
+    await sites.updateSettings({
+      id: props.site.id,
+      name: name.value,
+      category: category.value,
+    });
     await sites.setAccess(props.site.id, options);
     allowLan.value = options.allowLan;
     persistedAllowLan.value = options.allowLan;

@@ -73,6 +73,16 @@ pub struct ServiceOptions {
     pub max_connections_per_peer: u32,
 }
 
+/// 监听配置的部分更新。省略的数值由应用层在网站锁内解析为当前值。
+#[derive(Clone, Copy, Debug, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceOptionsPatch {
+    pub allow_lan: bool,
+    pub header_timeout_seconds: Option<u32>,
+    pub max_connections: Option<u32>,
+    pub max_connections_per_peer: Option<u32>,
+}
+
 impl ServiceOptions {
     /// 连接保护值必须有明确上限，避免设置页或 MCP 意外放大资源占用。
     pub fn validate(&self) -> Result<()> {
@@ -101,13 +111,13 @@ pub struct ImportResult {
 
 /// 端口和授权范围属于服务。网站本身保留名称、分类和入口等信息。
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Service {
     pub key: String,
     pub driver: String,
     pub port: u16,
     pub scope: Scope,
     /// 是否绑定 0.0.0.0，默认仅绑定 127.0.0.1。
-    #[serde(rename = "allowLan")]
     pub allow_lan: bool,
     pub header_timeout_seconds: u32,
     pub max_connections: u32,

@@ -7,7 +7,8 @@ mod repository;
 
 pub use model::{
     Category, CategoryDraft, DEFAULT_HEADER_TIMEOUT_SECONDS, DEFAULT_MAX_CONNECTIONS,
-    DEFAULT_MAX_CONNECTIONS_PER_PEER, Import, ImportResult, ServiceOptions, Site, Update,
+    DEFAULT_MAX_CONNECTIONS_PER_PEER, Import, ImportResult, ServiceOptions, ServiceOptionsPatch,
+    Site, Update,
 };
 pub use query::{get, ids, list};
 pub use repository::{favorites, import, mark_opened, remove, update, update_service_options};

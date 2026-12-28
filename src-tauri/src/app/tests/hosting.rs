@@ -132,11 +132,11 @@ async fn lan_access_switches_the_listener_scope() {
     assert_eq!(first.status, Status::Running);
     app.set_service_options(
         &site.id,
-        catalog::ServiceOptions {
+        catalog::ServiceOptionsPatch {
             allow_lan: true,
-            header_timeout_seconds: 15,
-            max_connections: 32,
-            max_connections_per_peer: 8,
+            header_timeout_seconds: Some(15),
+            max_connections: Some(32),
+            max_connections_per_peer: Some(8),
         },
     )
     .await
@@ -160,11 +160,11 @@ async fn lan_access_switches_the_listener_scope() {
     );
     app.set_service_options(
         &site.id,
-        catalog::ServiceOptions {
+        catalog::ServiceOptionsPatch {
             allow_lan: false,
-            header_timeout_seconds: 15,
-            max_connections: 32,
-            max_connections_per_peer: 8,
+            header_timeout_seconds: Some(15),
+            max_connections: Some(32),
+            max_connections_per_peer: Some(8),
         },
     )
     .await
@@ -182,6 +182,52 @@ async fn lan_access_switches_the_listener_scope() {
             .status(),
         403
     );
+    app.shutdown().await;
+}
+
+/// 并发提交部分网络配置时，每次都在网站锁内读取最新值，不覆盖另一请求刚写入的字段。
+#[tokio::test]
+async fn concurrent_service_option_patches_preserve_each_change() {
+    let (_tmp, app, site) = fixture(true, |_| Ok(())).await;
+    app.set_service_options(
+        &site.id,
+        catalog::ServiceOptionsPatch {
+            allow_lan: false,
+            header_timeout_seconds: Some(15),
+            max_connections: Some(32),
+            max_connections_per_peer: Some(8),
+        },
+    )
+    .await
+    .unwrap();
+
+    let (timeout_update, connection_update) = tokio::join!(
+        app.set_service_options(
+            &site.id,
+            catalog::ServiceOptionsPatch {
+                allow_lan: false,
+                header_timeout_seconds: Some(20),
+                max_connections: None,
+                max_connections_per_peer: None,
+            },
+        ),
+        app.set_service_options(
+            &site.id,
+            catalog::ServiceOptionsPatch {
+                allow_lan: false,
+                header_timeout_seconds: None,
+                max_connections: Some(128),
+                max_connections_per_peer: None,
+            },
+        ),
+    );
+    timeout_update.unwrap();
+    connection_update.unwrap();
+
+    let service = app.get(&site.id).await.unwrap().site.service;
+    assert_eq!(service.header_timeout_seconds, 20);
+    assert_eq!(service.max_connections, 128);
+    assert_eq!(service.max_connections_per_peer, 8);
     app.shutdown().await;
 }
 

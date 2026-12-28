@@ -82,17 +82,15 @@ async fn inspect_sample(http: reqwest::Client, url: String) {
     assert_eq!(access["maxConnections"], 32);
     assert_eq!(access["maxConnectionsPerPeer"], 8);
     assert_eq!(access["status"], "stopped");
-    assert_eq!(
-        call(
-            "set_site_access",
-            serde_json::json!({
-                "siteId": imported["siteId"], "allowLan": false,
-                "headerTimeoutSeconds": 15, "maxConnections": 32, "maxConnectionsPerPeer": 8
-            })
-        )
-        .await["allowLan"],
-        false
-    );
+    let preserved = call(
+        "set_site_access",
+        serde_json::json!({"siteId": imported["siteId"], "allowLan": false}),
+    )
+    .await;
+    assert_eq!(preserved["allowLan"], false);
+    assert_eq!(preserved["headerTimeoutSeconds"], 15);
+    assert_eq!(preserved["maxConnections"], 32);
+    assert_eq!(preserved["maxConnectionsPerPeer"], 8);
     assert_eq!(
         call("list_sites", serde_json::json!({})).await["sites"][0]["siteId"],
         imported["siteId"]
