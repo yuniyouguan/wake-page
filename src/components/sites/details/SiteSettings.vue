@@ -62,40 +62,44 @@ const notice = ref("");
 /** 抽屉底部按钮和表单共用的禁用状态。 */
 const busy = computed(() => saving.value || checking.value);
 
-/** MCP 或其他窗口写入后更新基线，没有本地草稿时同步开关显示。 */
-watch(() => props.site.service.allowLan, value => {
-  const hasLocalDraft = networkChanged.value;
-  persistedAllowLan.value = value;
-  if (!hasLocalDraft) allowLan.value = value;
-});
-watch(() => props.site.service.headerTimeoutSeconds, value => {
-  const hasLocalDraft = networkChanged.value;
-  persistedHeaderTimeoutSeconds.value = value;
-  if (!hasLocalDraft) headerTimeoutSeconds.value = value;
-});
-watch(() => props.site.service.maxConnections, value => {
-  const hasLocalDraft = networkChanged.value;
-  persistedMaxConnections.value = value;
-  if (!hasLocalDraft) maxConnections.value = value;
-});
-watch(() => props.site.service.maxConnectionsPerPeer, value => {
-  const hasLocalDraft = networkChanged.value;
-  persistedMaxConnectionsPerPeer.value = value;
-  if (!hasLocalDraft) maxConnectionsPerPeer.value = value;
-});
-
 const networkOptions = computed<SiteServiceOptions>(() => ({
   allowLan: allowLan.value,
   headerTimeoutSeconds: headerTimeoutSeconds.value,
   maxConnections: maxConnections.value,
   maxConnectionsPerPeer: maxConnectionsPerPeer.value,
 }));
+const allowLanChanged = computed(() => allowLan.value !== persistedAllowLan.value);
+const headerTimeoutChanged = computed(() => headerTimeoutSeconds.value !== persistedHeaderTimeoutSeconds.value);
+const maxConnectionsChanged = computed(() => maxConnections.value !== persistedMaxConnections.value);
+const maxConnectionsPerPeerChanged = computed(() => maxConnectionsPerPeer.value !== persistedMaxConnectionsPerPeer.value);
 const networkChanged = computed(() =>
-  allowLan.value !== persistedAllowLan.value
-  || headerTimeoutSeconds.value !== persistedHeaderTimeoutSeconds.value
-  || maxConnections.value !== persistedMaxConnections.value
-  || maxConnectionsPerPeer.value !== persistedMaxConnectionsPerPeer.value,
+  allowLanChanged.value
+  || headerTimeoutChanged.value
+  || maxConnectionsChanged.value
+  || maxConnectionsPerPeerChanged.value,
 );
+
+/** MCP 或其他窗口写入后更新基线，没有本地草稿时同步开关显示。 */
+watch(() => props.site.service.allowLan, value => {
+  const hasLocalDraft = allowLanChanged.value;
+  persistedAllowLan.value = value;
+  if (!hasLocalDraft) allowLan.value = value;
+});
+watch(() => props.site.service.headerTimeoutSeconds, value => {
+  const hasLocalDraft = headerTimeoutChanged.value;
+  persistedHeaderTimeoutSeconds.value = value;
+  if (!hasLocalDraft) headerTimeoutSeconds.value = value;
+});
+watch(() => props.site.service.maxConnections, value => {
+  const hasLocalDraft = maxConnectionsChanged.value;
+  persistedMaxConnections.value = value;
+  if (!hasLocalDraft) maxConnections.value = value;
+});
+watch(() => props.site.service.maxConnectionsPerPeer, value => {
+  const hasLocalDraft = maxConnectionsPerPeerChanged.value;
+  persistedMaxConnectionsPerPeer.value = value;
+  if (!hasLocalDraft) maxConnectionsPerPeer.value = value;
+});
 
 /** 停止状态沿用保存按钮，运行状态在确认后立即重启并提交。 */
 function cancelLanAccessChange() {
