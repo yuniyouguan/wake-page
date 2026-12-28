@@ -4,6 +4,10 @@
 
 **让 AI 帮你做的网页工具，重启电脑后也能随手打开。**
 
+![唤页工作台](docs/assets/wakepage-workspace.png)
+
+**觉得有用？** 欢迎在 [GitHub 给唤页点个 Star](https://github.com/yuniyouguan/wake-page)，帮助更多 AI 工具用户发现它，也支持项目持续维护。
+
 ## 昨天收藏的网页，今天怎么打不开了？
 
 有时候让 AI 帮忙做个小工具。做完之后，AI 直接帮我打开了一个网页。我试了一下，挺好用的，还特意把网址收藏了。

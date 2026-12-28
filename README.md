@@ -4,6 +4,10 @@
 
 **Open the web tools you built with AI, even after you restart your PC.**
 
+![WakePage workspace](docs/assets/wakepage-workspace.png)
+
+**Found this useful?** [Star WakePage on GitHub](https://github.com/yuniyouguan/wake-page) to help other AI builders find it and support continued maintenance.
+
 ## Why won't the page I bookmarked yesterday open?
 
 I asked an AI assistant to build me a little web tool. It opened a tab, I tried it, and it worked so well that I bookmarked it.
