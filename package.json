@@ -1,12 +1,14 @@
 {
   "name": "wake-page",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "test": "vitest run",
     "build": "vue-tsc --noEmit && vite build",
+    "build:windows": "tauri build --ci --bundles nsis -- --locked",
+    "build:release": "pnpm build:windows && node scripts/release/prepare.mjs",
     "check:rust": "cd src-tauri && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked",
     "check": "pnpm test && pnpm build && pnpm check:rust",
     "preview": "vite preview",
@@ -20,6 +22,7 @@
     "@vueuse/core": "14.4.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "markdown-it": "15.2.1",
     "pinia": "^4.1.1",
     "reka-ui": "^2.13.0",
     "tw-animate-css": "^1.5.0",

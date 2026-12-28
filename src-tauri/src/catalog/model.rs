@@ -1,6 +1,10 @@
 //! 桌面端和 MCP 使用同一份输入规则，不把数据库实体暴露给调用方。
 
-use crate::db::entity::{category, service, site};
+use crate::{
+    db::entity::{category, service, site},
+    error::{Issue, Result},
+    project::Scope,
+};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -47,6 +51,15 @@ pub struct ImportResult {
     pub created: bool,
 }
 
+/// 端口和授权范围属于服务。网站本身保留名称、分类和入口等信息。
+#[derive(Clone, Debug, Serialize)]
+pub struct Service {
+    pub key: String,
+    pub driver: String,
+    pub port: u16,
+    pub scope: Scope,
+}
+
 /// 供主界面展示的网站配置摘要，不包含高频日志和句柄。
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,17 +72,10 @@ pub struct Site {
     pub folder: String,
     /// 规范化后的相对入口。
     pub entry: String,
-    /// 访问范围，单文件或目录。
-    pub scope: String,
     /// 未归类的记录使用 other。
     pub category: String,
-    /// 主服务运行驱动。
-    pub driver: String,
-    /// 历史事件使用实际加载的服务标识，当前桌面协议无需额外字段。
-    #[serde(skip)]
-    pub service_key: String,
-    /// 主服务端口。
-    pub port: u16,
+    /// 当前项目对外提供访问的服务。
+    pub service: Service,
     /// 当前仅支持默认浏览器。
     pub open_mode: String,
     /// 收藏在快速启动中的位置。
@@ -82,27 +88,39 @@ pub struct Site {
 
 impl Site {
     /// 业务层组合网站和主服务，避免每个界面独立拼装。
-    pub(super) fn from_models(row: site::Model, main: service::Model) -> Self {
-        Self {
+    pub(super) fn from_models(row: site::Model, main: service::Model) -> Result<Self> {
+        let scope = match main.serve_scope.as_str() {
+            "file" => Scope::File,
+            "directory" => Scope::Directory,
+            _ => {
+                return Err(Issue::database(
+                    "读取服务范围",
+                    sea_orm::DbErr::Type("serve_scope".into()),
+                ));
+            }
+        };
+        Ok(Self {
             id: row.id,
             name: row.name,
             folder: row.root_path,
             entry: row.entry,
-            scope: main.serve_scope,
             category: row.category_id.unwrap_or_else(|| "other".into()),
-            driver: main.driver,
-            service_key: main.service_key,
-            port: main.port as u16,
+            service: Service {
+                key: main.service_key,
+                driver: main.driver,
+                port: main.port,
+                scope,
+            },
             open_mode: row.open_mode,
             favorite_order: row.favorite_order,
             last_used: row.last_opened_at,
             created_at: row.created_at,
-        }
+        })
     }
 
     /// 由运行时和显示层共用固定本机地址，保留嵌套入口的相对资源基准。
     pub fn url(&self) -> String {
-        let mut url = format!("http://localhost:{}/", self.port);
+        let mut url = format!("http://localhost:{}/", self.service.port);
         if self.entry.contains('/') {
             let mut nested = url::Url::parse(&url).expect("本地 HTTP 地址");
             // 入口是磁盘文件名。逐段编码可区分文件名中的 %20 和实际空格。

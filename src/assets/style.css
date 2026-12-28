@@ -41,12 +41,12 @@
     --color-card: var(--card);
     --color-foreground: var(--foreground);
     --color-background: var(--background);
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
+    --radius-sm: var(--small-radius);
+    --radius-md: var(--compact-radius);
     --radius-lg: var(--radius);
     --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-2xl: var(--panel-radius);
+    --radius-3xl: var(--dialog-radius);
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
@@ -67,7 +67,14 @@
     --offline: #9ca2ae;
     --card-shadow: 0 0 0 1px #1b345810, 0 2px 4px #172e5306, 0 4px 16px #172e5305;
     --floating-shadow: 0 .6rem 2rem #1a315529;
-    --panel-radius: .85rem;
+    /* 控件、卡片和浮层共享同一组曲率和尺寸，嵌套内容按实际内缩量减小圆角。 */
+    --smooth-corner: superellipse(1.5);
+    --radius: .75rem;
+    --small-radius: calc(var(--radius) - 4px);
+    --compact-radius: calc(var(--radius) - 2px);
+    --panel-radius: calc(var(--radius) + 6px);
+    --dialog-radius: calc(var(--panel-radius) + 4px);
+    --pill-radius: 9999px;
     --gutter: 24px;
     --card-gap: 16px;
     --section-gap: 24px;
@@ -100,7 +107,6 @@
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
     --sidebar-primary: oklch(0.205 0 0);
@@ -167,6 +173,9 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* 旧版 WebView 忽略 corner-shape，仍按同一套 border-radius 绘制。 */
+  *, ::before, ::after { corner-shape: var(--smooth-corner); }
+  .rounded-full, progress { corner-shape: round; }
   body {
     @apply bg-background font-sans text-foreground;
     background-image: linear-gradient(transparent 60%, var(--background)), var(--header-image);
@@ -203,7 +212,13 @@
 :root:active-view-transition { --motion-color: 0ms; }
 
 /* 选中底色独立滑动，控件本身不位移，保证按下和快速反向切换时位置稳定。 */
-.segments { position: relative; isolation: isolate; }
+.segments {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--pill-radius);
+  corner-shape: round;
+}
+.segments > :is(a, button, .selection-pill) { border-radius: inherit; corner-shape: inherit; }
 .segments > :is(a, button) {
   transition: background-color var(--motion-color), color var(--motion-color);
 }
@@ -217,7 +232,6 @@
   display: inline-flex;
   align-items: center;
   padding: var(--pill-inset);
-  border-radius: 2rem;
   background: var(--hover);
   box-shadow: inset 0 0 0 1px var(--border);
 }
@@ -228,7 +242,6 @@
   gap: 5px;
   padding-inline: 12px;
   min-height: 25px;
-  border-radius: inherit;
   white-space: nowrap;
   font-size: .86rem;
   font-weight: 500;
@@ -264,7 +277,8 @@
   min-width: 1.55rem;
   margin-left: 4px;
   padding-inline: .4rem;
-  border-radius: .55rem;
+  border-radius: var(--pill-radius);
+  corner-shape: round;
   background: var(--hover);
   color: var(--muted-foreground);
   font-size: .85rem;
@@ -326,52 +340,11 @@
   flex-direction: column;
   padding: var(--card-gap) max(var(--gutter), (100% - 92rem) / 2) 0;
 }
-/* 按实际内容宽度排卡片，滚动条浮在外侧留白上。 */
-.site-area { container-type: inline-size; }
 .page-heading, .section-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: .8rem;
-}
-.site-grid {
-  --site-columns: 1;
-  display: grid;
-  grid-template-columns: repeat(var(--site-columns), minmax(0, 1fr));
-  gap: var(--card-gap);
-}
-/* 为站名、状态和启动操作预留约 240px，再按列数计入卡片间隔。 */
-@container (min-width: 496px) {
-  .site-grid { --site-columns: 2; }
-}
-@container (min-width: 736px) {
-  .site-grid { --site-columns: 3; }
-}
-@container (min-width: 1008px) {
-  .site-grid { --site-columns: 4; }
-}
-.site-list {
-  --site-columns: 1;
-  row-gap: 0;
-  padding-inline: 16px;
-}
-/* 列头和每一行共用列宽，停止后操作数量减少也不会错位。 */
-.library-row {
-  display: grid;
-  align-items: center;
-  column-gap: 8px;
-  grid-template-columns: minmax(0, 1.6fr) 1fr .96fr .7fr 1fr 13.4rem;
-}
-@container (max-width: 800px) {
-  .library-row { grid-template-columns: minmax(0, 1fr) 5.8rem 5.5rem 3.7rem 6rem 11.5rem; }
-}
-@container (max-width: 695px) {
-  .library-row { grid-template-columns: minmax(0, 1fr) 5.5rem 3.7rem 6rem 11.5rem; }
-  .library-row .entry-type { display: none; }
-}
-@container (max-width: 555px) {
-  .library-row { grid-template-columns: minmax(0, 1fr) 5.5rem 8rem; }
-  .library-row .last-used, .library-row .entry-address { display: none; }
 }
 .surface {
   background: var(--card);
@@ -384,7 +357,7 @@
   justify-content: center;
   gap: 4px;
   padding: .36rem .45rem;
-  border-radius: .5rem;
+  border-radius: var(--compact-radius);
   white-space: nowrap;
   font-size: .93rem;
   font-weight: 500;

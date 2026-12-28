@@ -6,7 +6,11 @@ use crate::{
     runtime::{Live, Status},
 };
 use serde::{Deserialize, Serialize};
-use std::{sync::Arc, time::Duration};
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::Arc,
+    time::Duration,
+};
 use uuid::Uuid;
 
 /// 桌面和 AI 共用的服务动作。
@@ -56,71 +60,88 @@ pub struct Operation {
 }
 
 impl Operation {
-    /// 桌面命令与 MCP 操作共用同一种日志关联标识。
-    pub fn new_id() -> String {
-        format!("op_{}", Uuid::new_v4().simple())
-    }
-}
-
-impl Library {
-    /// 同步等待最多十秒，客户端断开时后台仍会完成本次操作。
-    pub async fn perform(self: &Arc<Self>, id: &str, action: Action) -> Operation {
-        let mut op = Operation {
+    pub(super) fn new(id: &str) -> Self {
+        Self {
             site_id: id.to_owned(),
-            operation_id: Operation::new_id(),
+            operation_id: format!("op_{}", Uuid::new_v4().simple()),
             outcome: Outcome::Pending,
-            status: Status::Preparing,
+            status: Status::Stopped,
             run_id: None,
             url: None,
             error: None,
+        }
+    }
+
+    /// 在实例锁内固定本次操作关联的运行。停止后没有实时实例，仍要保留刚停止的 ID。
+    pub(super) fn observe(&mut self, live: Live) {
+        self.status = live.status;
+        if let Some(id) = live.run_id {
+            self.run_id = Some(id);
+        }
+        self.url = live.url;
+    }
+
+    fn finish(&mut self, result: Result<()>) {
+        self.outcome = if result.is_ok() {
+            Outcome::Completed
+        } else {
+            Outcome::Failed
         };
+        self.error = result.err();
+    }
+}
+
+/// 按操作编号直接查进度，只有已结束的操作参与淘汰。
+#[derive(Default)]
+pub(super) struct Operations {
+    items: HashMap<String, Operation>,
+    completed: VecDeque<String>,
+}
+
+impl Library {
+    /// MCP 同步等待最多十秒。超时只结束等待，任务仍会更新这条操作。
+    pub async fn perform(self: &Arc<Self>, id: &str, action: Action) -> Operation {
+        let mut op = Operation::new(id);
+        op.status = self.slots.snapshot(id).status;
         self.remember(&op);
         let this = self.clone();
         let mut job = op.clone();
         let task = tokio::spawn(async move {
-            let result = this.execute(&job.site_id, action, &job.operation_id).await;
-            let Live {
-                status,
-                run_id,
-                url,
-                ..
-            } = this.slots.snapshot(&job.site_id);
-            job.status = status;
-            job.run_id = run_id;
-            job.url = url;
-            job.outcome = if result.is_ok() {
-                Outcome::Completed
-            } else {
-                Outcome::Failed
-            };
-            job.error = result.err();
+            let result = this.execute(action, &mut job).await;
+            job.finish(result);
             this.remember(&job);
             job
         });
         match tokio::time::timeout(Duration::from_secs(10), task).await {
             Ok(Ok(done)) => done,
             Ok(Err(_)) => {
-                op.outcome = Outcome::Failed;
-                op.error = Some(START_FAILED);
+                op.finish(Err(START_FAILED));
                 self.remember(&op);
                 op
             }
-            Err(_) => {
-                op.status = self.slots.snapshot(id).status;
-                op
-            }
+            Err(_) => self.operation(id, &op.operation_id).unwrap_or(op),
+        }
+    }
+
+    /// 只更新已登记的 MCP 操作。桌面命令同样记录历史，但不占用可轮询的操作列表。
+    pub(super) fn progress(&self, op: &Operation) {
+        let mut ops = self.operations.lock().expect("更新操作进度");
+        if let Some(entry) = ops.items.get_mut(&op.operation_id) {
+            entry.clone_from(op);
         }
     }
 
     /// 仅保留在途及最近结束的操作，长期故障通过运行历史查询。
     fn remember(&self, op: &Operation) {
         let mut ops = self.operations.lock().expect("记录操作结果");
-        ops.retain(|old| old.operation_id != op.operation_id);
-        ops.push_back(op.clone());
-        if ops.len() > 128
-            && let Some(i) = ops.iter().position(|item| item.outcome != Outcome::Pending)
-        {
-            ops.remove(i);
+        ops.items.insert(op.operation_id.clone(), op.clone());
+        if op.outcome != Outcome::Pending {
+            ops.completed.push_back(op.operation_id.clone());
+            if ops.completed.len() > 128
+                && let Some(oldest) = ops.completed.pop_front()
+            {
+                ops.items.remove(&oldest);
+            }
         }
     }
 
@@ -129,8 +150,9 @@ impl Library {
         self.operations
             .lock()
             .expect("读取操作结果")
-            .iter()
-            .find(|item| item.site_id == id && item.operation_id == operation)
+            .items
+            .get(operation)
+            .filter(|item| item.site_id == id)
             .cloned()
             .ok_or(Issue::new(
                 "OPERATION_NOT_FOUND",

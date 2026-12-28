@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
+import type { Imported } from "@/features/sites/types";
 import type { Metric } from "@/features/statistics/metrics";
 
 /** 右侧面板可直接定位的网站管理分区。 */
@@ -17,30 +18,37 @@ interface Drawer {
   metric: Metric;
 }
 
-/** 标题栏、托盘和页面按钮可以直接开启的弹窗。 */
-export type DialogEntry = "add" | "search";
+/** 从标题栏或页面按钮展开的弹窗。 */
+export type DialogEntry = "add" | "search" | "updates";
+export type DialogTarget = DialogEntry | "categories" | "diagnostics";
 /** 添加结果和网站预览在原面板内切换，仅保存当前网站的标识。 */
-type SiteDialog = DialogEntry | "added" | { siteId: string } | null;
+type Dialog =
+  | { kind: DialogTarget }
+  | { kind: "added"; name: string; created: boolean }
+  | { kind: "preview"; siteId: string };
 
 /** 管理跨页面的弹层，避免托盘和快捷键覆盖正在编辑的内容。 */
 export const useSitePanelsStore = defineStore("sitePanels", () => {
-  /** 搜索、添加、完成提示和预览共用的弹窗。 */
-  const dialog = ref<SiteDialog>(null);
+  /** 一个窗口只维护一个活动弹窗，切换内容时复用遮罩和焦点范围。 */
+  const dialog = shallowRef<Dialog | null>(null);
   /** 全站统计与网站管理共用的抽屉。 */
   const drawer = ref<Drawer | null>(null);
-  /** 分类管理和应用诊断无需关联某个具体网站。 */
-  const utility = ref<"categories" | "diagnostics" | null>(null);
   /** 托盘菜单和键盘快捷键使用相同的启用条件。 */
-  const canOpenDialog = computed(() => !dialog.value && !drawer.value && !utility.value);
+  const canOpenDialog = computed(() => !dialog.value && !drawer.value);
 
   /** 仅在没有其他弹层时接受从外部进入的操作。 */
-  function showDialog(entry: DialogEntry) {
-    if (canOpenDialog.value) dialog.value = entry;
+  function showDialog(kind: DialogTarget) {
+    if (canOpenDialog.value) dialog.value = { kind };
+  }
+
+  /** 表单关闭后才返回的导入结果不打断当前操作。 */
+  function showImportResult({ site, created }: Imported) {
+    if (dialog.value?.kind === "add") dialog.value = { kind: "added", name: site.name, created };
   }
 
   /** 快照预览不启动网站，也不更新最近使用。 */
   function preview(siteId: string) {
-    dialog.value = { siteId };
+    dialog.value = { kind: "preview", siteId };
   }
 
   /** 从名称、菜单或统计卡进入同一份站点信息。 */
@@ -48,5 +56,5 @@ export const useSitePanelsStore = defineStore("sitePanels", () => {
     drawer.value = { siteId, tab, metric };
   }
 
-  return { dialog, drawer, utility, canOpenDialog, showDialog, preview, details };
+  return { dialog, drawer, canOpenDialog, showDialog, showImportResult, preview, details };
 });

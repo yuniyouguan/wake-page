@@ -1,102 +1,60 @@
 //! 登记、重新定位和排序均在本地事务内完成。异步入口检测在获取连接之前进行。
 
-use super::{Import, ImportResult, MAIN_SERVICE, Site, Update, categories};
+use super::{Import, ImportResult, MAIN_SERVICE, Site, Update, categories, query::existing};
 use crate::{
     db::entity::{service, site},
     error::{Issue, MISSING, PORT_BUSY, Result},
-    project::{self, Project},
+    project,
 };
 use chrono::Utc;
 use sea_orm::{
     ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
-    IntoActiveModel, QueryFilter, QueryOrder, QuerySelect, TransactionTrait, sea_query::Expr,
+    IntoActiveModel, QueryFilter, TransactionTrait, sea_query::Expr,
 };
-use std::net::{Ipv4Addr, TcpListener};
+use std::net::Ipv4Addr;
+use tokio::net::TcpListener;
 use uuid::Uuid;
 
-/// 网站和主服务用同一个内连接读取，单站和列表查询使用相同的关联规则。
-fn sites() -> sea_orm::SelectTwoRequired<service::Entity, site::Entity> {
-    service::Entity::find()
-        .filter(service::Column::ServiceKey.eq(MAIN_SERVICE))
-        .find_both_related(site::Entity)
-}
-
-/// 初始化运行注册表只需要已登记的网站 ID。
-pub async fn ids(db: &DatabaseConnection) -> Result<Vec<String>> {
-    Ok(site::Entity::find()
-        .select_only()
-        .column(site::Column::Id)
-        .into_tuple()
-        .all(db)
-        .await?)
-}
-
-/// 最近使用排在前面，未打开过的网站按添加时间排序。
-pub async fn list(db: &DatabaseConnection) -> Result<Vec<Site>> {
-    let rows = sites()
-        .order_by_desc(site::Column::LastOpenedAt)
-        .order_by_desc(site::Column::CreatedAt)
-        .order_by_asc(site::Column::Id)
-        .all(db)
-        .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(main, row)| Site::from_models(row, main))
-        .collect())
-}
-
-/// 按网站 ID 解析主服务，运行时无需知道数据库字段布局。
-async fn main_service(db: &impl ConnectionTrait, id: &str) -> Result<service::Model> {
-    service::Entity::find_by_id((id.to_owned(), MAIN_SERVICE.to_owned()))
-        .one(db)
-        .await?
-        .ok_or(MISSING)
-}
-
-/// 自动分配时排除其他网站的保留端口。用户指定的端口在启动时才检查系统占用。
-fn assign_port(preferred: Option<u16>, reserved: &[service::Model]) -> Result<u16> {
-    let available = |port| port != 0 && !reserved.iter().any(|item| item.port == i32::from(port));
-    if let Some(port) = preferred {
-        return available(port).then_some(port).ok_or(PORT_BUSY);
-    }
+/// 端口唯一索引只查询一个候选端口。显式端口与外部进程的冲突留到实际启动时处理。
+async fn assign_port(
+    db: &impl ConnectionTrait,
+    preferred: Option<u16>,
+    owner: Option<&str>,
+) -> Result<u16> {
     for _ in 0..16 {
-        let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| PORT_BUSY)?;
-        let port = socket.local_addr().map_err(|_| PORT_BUSY)?.port();
-        if available(port) {
+        let port = match preferred {
+            Some(0) => return Err(PORT_BUSY),
+            Some(port) => port,
+            None => TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+                .await
+                .and_then(|listener| listener.local_addr())
+                .map_err(|_| PORT_BUSY)?
+                .port(),
+        };
+        let reserved = service::Entity::find()
+            .filter(service::Column::Port.eq(port))
+            .one(db)
+            .await?;
+        if reserved.is_none_or(|row| {
+            Some(row.site_id.as_str()) == owner && row.service_key == MAIN_SERVICE
+        }) {
             return Ok(port);
+        }
+        if preferred.is_some() {
+            break;
         }
     }
     Err(PORT_BUSY)
-}
-
-/// 查询配置用于打开、运行和编辑。
-pub async fn get(db: &impl ConnectionTrait, id: &str) -> Result<Site> {
-    let (main, row) = sites()
-        .filter(site::Column::Id.eq(id))
-        .one(db)
-        .await?
-        .ok_or(MISSING)?;
-    Ok(Site::from_models(row, main))
-}
-
-/// 路径按磁盘实际名称规范化，文件和目录指向同一入口时共享唯一键。
-async fn existing(db: &impl ConnectionTrait, project: &Project) -> Result<Option<site::Model>> {
-    Ok(site::Entity::find()
-        .filter(site::Column::RootPath.eq(project.root.to_string_lossy().into_owned()))
-        .filter(site::Column::Entry.eq(&project.entry))
-        .one(db)
-        .await?)
 }
 
 /// 唯一约束和单连接事务使桌面及 MCP 的并发导入只产生一份登记。重复导入保留原范围与配置。
 pub async fn import(db: &DatabaseConnection, input: Import) -> Result<ImportResult> {
     let detected = project::inspect(input.path, input.entry).await?;
     let txn = db.begin().await?;
-    if let Some(row) = existing(&txn, &detected).await? {
-        let main = main_service(&txn, &row.id).await?;
+    if let Some(site) = existing(&txn, &detected).await? {
         txn.commit().await?;
         return Ok(ImportResult {
-            site: Site::from_models(row, main),
+            site,
             created: false,
         });
     }
@@ -112,7 +70,7 @@ pub async fn import(db: &DatabaseConnection, input: Import) -> Result<ImportResu
     }
     let category =
         categories::resolve(&txn, input.category.or(detected.category).as_deref()).await?;
-    let port = assign_port(input.port, &service::Entity::find().all(&txn).await?)?;
+    let port = assign_port(&txn, input.port, None).await?;
     let id = format!("site_{}", Uuid::new_v4().simple());
     let now = Utc::now().timestamp_millis();
     let name = input
@@ -138,7 +96,7 @@ pub async fn import(db: &DatabaseConnection, input: Import) -> Result<ImportResu
         service_key: MAIN_SERVICE.into(),
         driver: detected.driver.into(),
         working_dir: ".".into(),
-        port: port.into(),
+        port,
         serve_scope: detected.scope.as_str().into(),
     };
     site::Entity::insert(row.clone().into_active_model())
@@ -147,9 +105,10 @@ pub async fn import(db: &DatabaseConnection, input: Import) -> Result<ImportResu
     service::Entity::insert(main.clone().into_active_model())
         .exec(&txn)
         .await?;
+    let site = Site::from_models(row, main)?;
     txn.commit().await?;
     Ok(ImportResult {
-        site: Site::from_models(row, main),
+        site,
         created: true,
     })
 }
@@ -172,13 +131,13 @@ pub async fn update(db: &DatabaseConnection, draft: Update) -> Result<()> {
         ..Default::default()
     };
     if project.is_some() || draft.port.is_some() {
-        let mut main = main_service(&txn, &draft.id).await?.into_active_model();
+        let mut main = service::ActiveModel {
+            site_id: Set(draft.id.clone()),
+            service_key: Set(MAIN_SERVICE.into()),
+            ..Default::default()
+        };
         if let Some(port) = draft.port {
-            let reserved = service::Entity::find()
-                .filter(service::Column::SiteId.ne(&draft.id))
-                .all(&txn)
-                .await?;
-            main.port = Set(assign_port(Some(port), &reserved)?.into());
+            main.port = Set(assign_port(&txn, Some(port), Some(&draft.id)).await?);
         }
         if let Some(project) = project {
             if existing(&txn, &project)
@@ -189,6 +148,7 @@ pub async fn update(db: &DatabaseConnection, draft: Update) -> Result<()> {
             }
             row.root_path = Set(project.root.to_string_lossy().into_owned());
             row.entry = Set(project.entry);
+            main.driver = Set(project.driver.into());
             main.serve_scope = Set(project.scope.as_str().into());
         }
         service::Entity::update(main).exec(&txn).await?;

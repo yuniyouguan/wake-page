@@ -2,6 +2,7 @@
 
 mod app;
 mod catalog;
+mod changes;
 mod commands;
 mod covers;
 mod db;
@@ -15,17 +16,20 @@ mod project;
 mod runtime;
 mod skill;
 mod statistics;
+#[cfg(windows)]
+mod updates;
 
-/// 只有 Windows 登录启动项携带此参数。手动打开应用仍显示主窗口。
-const AUTOSTART_ARG: &str = "--autostart";
+use desktop::Launch;
+#[cfg(windows)]
+use desktop::{AUTOSTART_ARG, UPDATED_ARG};
 
 /// 先注册单实例插件，再组装桌面入口，后台驻留时只唤回已有窗口。
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut context = tauri::generate_context!();
     // Tauri 在 setup 之前创建窗口，提前设置可见性才能避免登录时闪出主界面。
-    let autostart = cfg!(windows) && std::env::args_os().any(|arg| arg == AUTOSTART_ARG);
-    if autostart {
+    let launch = Launch::current();
+    if launch == Launch::Login {
         context.config_mut().app.windows[0].visible = false;
     }
     let builder = tauri::Builder::default();
@@ -41,10 +45,16 @@ pub fn run() {
                 .arg(AUTOSTART_ARG)
                 .build(),
         )
+        .plugin(
+            tauri_plugin_updater::Builder::new()
+                .installer_args((launch != Launch::Update).then_some(UPDATED_ARG))
+                .build(),
+        )
+        .manage(commands::updates::Pending::default())
         .on_window_event(platform::tray::close_to_tray);
     builder
         .plugin(tauri_plugin_dialog::init())
-        .setup(move |app| desktop::setup(app, autostart))
+        .setup(move |app| desktop::setup(app, launch))
         .invoke_handler(tauri::generate_handler![
             commands::project::inspect_project,
             commands::project::choose_project,
@@ -70,6 +80,10 @@ pub fn run() {
             diagnostics::export_log,
             #[cfg(windows)]
             platform::tray::sync_tray,
+            #[cfg(windows)]
+            commands::updates::check_update,
+            #[cfg(windows)]
+            commands::updates::install_update,
         ])
         .build(context)
         .expect("failed to build WakePage")

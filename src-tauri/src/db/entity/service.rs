@@ -17,7 +17,7 @@ pub struct Model {
     /// 项目内工作目录。
     pub working_dir: String,
     /// 保留的本机端口。
-    pub port: i32,
+    pub port: u16,
     /// 显式授权的资源范围。
     pub serve_scope: String,
 }

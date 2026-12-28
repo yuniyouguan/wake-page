@@ -70,7 +70,7 @@ async fn capture(window: &WebviewWindow) -> Option<Vec<u8>> {
 }
 
 /// 渲染器只可导航到本次就绪入口，使用独立隐私会话，不接收主窗口的权限。
-pub async fn screenshot(app: &AppHandle, url: &str) -> Option<Vec<u8>> {
+async fn screenshot(app: &AppHandle, url: &str) -> Option<Vec<u8>> {
     let target = url::Url::parse(url).ok()?;
     let loaded = std::sync::Arc::new(Notify::new());
     let ready = loaded.clone();
@@ -110,4 +110,22 @@ pub async fn screenshot(app: &AppHandle, url: &str) -> Option<Vec<u8>> {
     .flatten();
     let _ = window.destroy();
     result
+}
+
+/// 将固定视口采集的 PNG 等比缩小为 WebP。
+fn encode(png: Vec<u8>) -> Option<Vec<u8>> {
+    let image = image::load_from_memory_with_format(&png, image::ImageFormat::Png).ok()?;
+    let image = image.resize_to_fill(960, 600, image::imageops::FilterType::Triangle);
+    let mut output = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut output, image::ImageFormat::WebP).ok()?;
+    Some(output.into_inner())
+}
+
+/// 渲染和编码不占用站点控制锁。业务层只接收最终图片。
+pub async fn render_cover(app: &AppHandle, url: String) -> Option<Vec<u8>> {
+    let png = screenshot(app, &url).await?;
+    tokio::task::spawn_blocking(move || encode(png))
+        .await
+        .ok()
+        .flatten()
 }

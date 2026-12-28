@@ -56,7 +56,6 @@ watch(() => props.value, () => align(true), { flush: "post" });
   inset-block: var(--pill-inset, 0px);
   z-index: -1;
   pointer-events: none;
-  border-radius: inherit;
   background: var(--pill-color, var(--primary));
   transition: scale var(--motion-control) var(--ease-rebound);
 }

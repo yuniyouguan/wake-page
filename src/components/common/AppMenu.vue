@@ -32,9 +32,11 @@ defineProps<{ align?: "start" | "end" }>();
 <style>
 .app-menu {
   min-width: 9rem;
-  padding: 4px;
+  --menu-inset: 4px;
+  --menu-radius: calc(var(--radius) + var(--menu-inset) + 1px);
+  padding: var(--menu-inset);
   border: 1px solid var(--border);
-  border-radius: .78rem;
+  border-radius: var(--menu-radius);
   background: var(--popover);
   color: var(--popover-foreground);
   box-shadow: var(--floating-shadow);
@@ -64,7 +66,7 @@ defineProps<{ align?: "start" | "end" }>();
   align-items: center;
   min-height: var(--menu-row-height);
   gap: .6rem;
-  border-radius: .48rem;
+  border-radius: var(--radius);
   padding: .52rem .72rem;
   cursor: pointer;
   outline: none;

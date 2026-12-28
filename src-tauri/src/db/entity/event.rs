@@ -9,10 +9,10 @@ pub struct Model {
     /// 事件序号。
     #[sea_orm(primary_key)]
     pub id: i64,
+    /// 与运行组成复合外键，同时用于每站最新日志索引。
+    pub site_id: String,
     /// 所属运行 ID。
     pub run_id: String,
-    /// 发出事件的服务。
-    pub service_key: String,
     /// 可关联的用户操作。
     pub operation_id: Option<String>,
     /// 事件发生时间。

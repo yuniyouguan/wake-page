@@ -115,7 +115,8 @@ url = "http://127.0.0.1:17846/mcp"
 启动、打开和停止会返回 `operationId`、`siteId`、`outcome`、`status`、`runId`、`url` 和 `error`。服务状态和本次操作的结果分开判断。只使用实际返回的地址，嵌套入口可能带路径。
 
 - `completed` 表示操作已完成。服务就绪后才提供地址。打开成功表示系统已接受打开请求。
-- 同步等待超过 10 秒会返回 `pending`。用 `get_site` 传入同一组 `siteId` 和 `operationId`，检查嵌套的 `operation.outcome`，不要重复打开浏览器。操作只短期保存在内存中。重启或记录过期后查当前网站和运行历史。
+- 同步等待超过 10 秒会返回 `pending`。用 `get_site` 传入同一组 `siteId` 和 `operationId`，检查嵌套的 `operation.outcome`，不要重复打开浏览器。内存中保留在途操作和最近结束的 128 次操作。重启或记录过期后查当前网站和运行历史。
+- 等待系统打开浏览器期间，如果该次运行已被停止或替换，旧操作返回 `CANCELLED` 并保留原来的 `runId`。此时网站可能已再次启动，应以 `get_site` 的顶层状态和地址为准。
 - `failed` 时保留已登记的网站，按错误码继续处理。
 
 | 错误码 | 建议 |

@@ -1,6 +1,6 @@
 //! 仅在测试中运行官方 MCP 客户端，验证真实的本机 HTTP 调用。
 
-use super::{ROUTE, Server};
+use super::{Listener, McpState, ROUTE, Server};
 use crate::{
     app::{Backend, Library},
     project::ENTRY,
@@ -114,7 +114,11 @@ async fn serves_static_project_tools_locally_and_releases_the_listener() {
         .await
         .unwrap();
     assert_eq!(response.status(), 403);
-    drop(server._shutdown);
-    server.task.await.unwrap().unwrap();
+    let state = McpState {
+        server: tokio::sync::Mutex::new(Listener::Running(server)),
+        backend: Backend(Ok(app)),
+    };
+    state.shutdown().await;
+    assert_eq!(state.ensure_running().await, Err("CANCELLED"));
     TcpListener::bind(address).await.unwrap();
 }

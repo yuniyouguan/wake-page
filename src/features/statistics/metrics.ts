@@ -3,6 +3,9 @@ export const trafficMetrics = ["visitors", "views"] as const;
 /** 可排序和切换的访问指标。 */
 export type Metric = typeof trafficMetrics[number];
 
+/** 明细以日期为标签，排行额外保留网站 ID，允许站点同名。 */
+export type TrafficRow = Record<Metric, number> & { label: string; id?: string };
+
 /** 仅从数据库读取按日聚合的结果。 */
 export interface Daily {
   /** 归属网站。 */

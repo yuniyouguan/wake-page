@@ -1,6 +1,6 @@
 [package]
 name = "wake-page"
-version = "0.1.0"
+version = "0.1.1"
 description = "WakePage local web app launcher"
 edition = "2024"
 
@@ -41,7 +41,7 @@ tauri-plugin-log = "2"
 tauri-plugin-opener = "2"
 tempfile = "3"
 tokio = { version = "1", features = ["fs", "macros", "net", "rt", "sync", "time"] }
-tokio-util = "0.7"
+tokio-util = { version = "0.7", features = ["rt"] }
 tower-http = { version = "0.6", features = ["fs"] }
 url = "2"
 uuid = { version = "1", features = ["v4"] }
@@ -52,10 +52,12 @@ image = { version = "0.25", default-features = false, features = ["png", "webp"]
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls", "system-proxy"] }
 webview2-com = "0.39"
 windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Shell"] }
 
 [dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 rmcp = { version = "3", default-features = false, features = ["transport-streamable-http-client-reqwest"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

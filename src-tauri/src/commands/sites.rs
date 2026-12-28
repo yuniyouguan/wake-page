@@ -1,9 +1,8 @@
 //! 桌面网站操作。调用与 MCP 相同的应用服务，界面只能通过 ID 引用登记的网站。
 
 use crate::{
-    app::{Action, Backend, Operation, Summary},
+    app::{Action, Backend, Summary},
     catalog::{self, Category, Import, ImportResult, Update},
-    covers,
     error::Result,
     history::{self, Record},
     statistics::{self, Daily},
@@ -34,8 +33,10 @@ struct SiteCard {
 #[tauri::command]
 pub async fn library_snapshot(state: State<'_, Backend>) -> Result<Snapshot> {
     let app = state.library()?;
-    let (rows, mut versions) = tokio::join!(app.list(), covers::versions(app.covers.clone()));
-    let sites = rows?
+    let (snapshot, mut versions) = tokio::join!(app.snapshot(), app.covers.versions());
+    let snapshot = snapshot?;
+    let sites = snapshot
+        .sites
         .into_iter()
         .map(|summary| SiteCard {
             cover: versions.remove(&summary.site.id),
@@ -44,7 +45,7 @@ pub async fn library_snapshot(state: State<'_, Backend>) -> Result<Snapshot> {
         .collect();
     Ok(Snapshot {
         sites,
-        categories: catalog::categories::list(&app.db).await?,
+        categories: snapshot.categories,
     })
 }
 
@@ -75,10 +76,7 @@ pub async fn save_favorites(state: State<'_, Backend>, ids: Vec<String>) -> Resu
 /// 桌面端可直接等待异步命令，执行中的状态由原生事件推送。
 #[tauri::command]
 pub async fn control_site(state: State<'_, Backend>, id: String, action: Action) -> Result<()> {
-    state
-        .library()?
-        .execute(&id, action, &Operation::new_id())
-        .await
+    state.library()?.control(&id, action).await
 }
 
 /// 只读取当前网站的受管事件。

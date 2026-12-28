@@ -11,6 +11,8 @@ pub struct Model {
     pub id: String,
     /// 所属网站。
     pub site_id: String,
+    /// 此次运行的服务标识，中断恢复无需查询当前配置。
+    pub service_key: String,
     /// 开始准备的时间。
     pub started_at: i64,
     /// 服务实际就绪的时间。

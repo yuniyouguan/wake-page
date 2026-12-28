@@ -2,6 +2,14 @@
 
 WakePage 是一款 Windows 本地网页启动器。把 AI 生成的 HTML 页面或静态网站目录添加一次，以后从工作台点开，唤页会在本机启动服务，等页面可以访问后交给默认浏览器打开。重启电脑后，网站库、固定端口和收藏顺序都会保留。
 
+## 安装与更新
+
+从 [GitHub Release](https://github.com/yuniyouguan/wake-page/releases/latest) 或 [Gitee 发行版](https://gitee.com/yuniyouguan/wake-page/releases) 下载 Windows x64 安装包（`-setup.exe`）。**从 0.1.0 升级需要先手动安装一次 0.1.1 或更高版本。**
+
+从 0.1.1 起，启动时会在后台检查更新。有新版本时，标题栏的更新图标会显示红点。点击图标查看版本和更新内容，选择「更新并重启」才会下载安装包。安装期间托管服务会短暂中断，重启后会尝试恢复先前运行的网站。
+
+在设置中关闭「启动时检查更新」，即可只在点击更新图标时检查。
+
 ## 打开第一个网站
 
 1. 点击「添加网站」。样式、脚本和图片都内嵌在页面里时，选择单个 `.html` 文件。页面引用了旁边的资源时，选择包含 `index.html` 的静态网站文件夹。也可以粘贴本机绝对路径，点击「检测网站」。
@@ -59,5 +67,6 @@ $wakepage 查看我的网站列表，看看哪些还在运行
 | `pnpm dev` | 在浏览器预览[工作台](http://localhost:1420/#/)、[我的网站](http://localhost:1420/#/sites)和[设置](http://localhost:1420/#/settings)，原生功能仅在桌面版可用 |
 | `pnpm check` | 前端测试、类型检查、构建及 Rust 格式、Clippy、测试 |
 | `pnpm tauri build` | 构建桌面安装包 |
+| `pnpm build:release` | 在本机生成签名的 Windows 更新包和两份清单，详见[发布说明](docs/release.md) |
 
 当前支持静态 HTML 和已构建的前端成品目录，例如 `dist`。Vite 源码启动、后端进程托管、桌面快捷方式、独立应用窗口和局域网共享留待后续版本。

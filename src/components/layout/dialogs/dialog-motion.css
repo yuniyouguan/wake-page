@@ -1,0 +1,106 @@
+/* 背景轻退时仍能辨认原页面。固定标题栏和窗口按钮，菜单不触发整页退后。 */
+.page-scroll { transition: scale var(--motion-control) var(--ease-out-soft); }
+body:has(.modal-shade[data-state="open"]) .page-scroll {
+  scale: .988;
+  transition-duration: var(--motion-panel);
+}
+.modal-shade { position: fixed; inset: 0; background: #080e225e; backdrop-filter: blur(4px); }
+.modal-shade[data-state="open"] { animation: shade-in var(--motion-control) ease-out; }
+.modal-shade[data-state="closed"] { animation: shade-out var(--motion-control) ease-in forwards; }
+.modal-panel[data-state="open"] { animation: panel-in var(--motion-panel) var(--ease-out-soft); }
+.modal-panel[data-state="closed"] { animation: panel-out var(--motion-control) ease-in forwards; pointer-events: none; }
+@keyframes shade-in { from { opacity: var(--shade-from, 0); } }
+@keyframes shade-out {
+  from { opacity: var(--shade-from, 1); }
+  to { opacity: 0; }
+}
+@keyframes panel-in {
+  from { opacity: var(--panel-opacity, 0); transform: var(--panel-from, translateY(10px) scale(.97)); }
+  55% { opacity: 1; }
+}
+@keyframes panel-out {
+  from { opacity: var(--panel-opacity, 1); transform: var(--panel-from, none); }
+  to { opacity: 0; transform: var(--panel-to, translateY(5px) scale(.98)); }
+}
+/* 同一任务内换内容时，遮罩和焦点范围不重建。底板从上一步的实测尺寸过渡。 */
+.modal-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--popover);
+  box-shadow: var(--floating-shadow);
+  pointer-events: none;
+}
+.modal-panel[data-swapped]::before { animation: surface-resize var(--motion-panel) var(--ease-out-soft); }
+.modal-panel[data-swapped] .modal-body > :is(.modal-scroll, button) {
+  animation: reveal-content var(--motion-control) var(--ease-out-soft) calc(2 * var(--motion-step)) backwards;
+}
+/* 从单条搜索结果放大时，等底板覆盖快照四角再显露内容。 */
+.snapshot-panel[data-swapped] .modal-body > :is(.modal-scroll, button) { animation-delay: calc(3 * var(--motion-step)); }
+@keyframes surface-resize { from { transform: var(--surface-from); } }
+@keyframes reveal-content { from { opacity: 0; translate: 0 4px; } }
+
+/* 0 是展开的面板，1 是原按钮。位置与外形共用进度，中途关闭也能沿原路收回。 */
+@property --dialog-fold {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+.modal-panel[data-entry][data-state="open"] {
+  animation: unfold-dialog calc(var(--motion-panel) + var(--motion-press)) cubic-bezier(.26, .72, .25, 1.055);
+}
+.modal-panel[data-entry][data-state="closed"] {
+  animation: fold-dialog var(--motion-panel) cubic-bezier(.4, 0, .48, 1) forwards;
+}
+.modal-shade[data-entry][data-state="closed"] { animation-duration: var(--motion-panel); }
+@keyframes unfold-dialog {
+  from {
+    transform: var(--panel-from, var(--entry-offset));
+    --dialog-fold: var(--fold-from, 1);
+    opacity: var(--panel-opacity, 1);
+  }
+  to { transform: none; --dialog-fold: 0; }
+}
+@keyframes fold-dialog {
+  from { transform: var(--panel-from, none); --dialog-fold: var(--fold-from, 0); }
+  to { transform: var(--entry-offset); --dialog-fold: 1; }
+}
+/* 底板按入口的宽高展开。正文始终等比缩放，在按钮图文淡出时接上。 */
+.modal-panel[data-entry] {
+  --edge-x: calc((50% - var(--entry-width) / 2) * var(--dialog-fold));
+  --edge-y: calc((50% - var(--entry-height) / 2) * var(--dialog-fold));
+  --corner: calc(var(--dialog-radius) + (var(--entry-radius) - var(--dialog-radius)) * var(--dialog-fold));
+  --entry-tint: clamp(0%, var(--dialog-fold) * 300% - 58%, 100%);
+}
+/* 透明按钮离开标题栏时尽快衬上实色底板。 */
+.modal-panel:is([data-entry="search"], [data-entry="updates"]) { --entry-tint: clamp(0%, var(--dialog-fold) * 450% - 350%, 100%); }
+.modal-panel[data-entry]::before {
+  inset: var(--edge-y) var(--edge-x);
+  border-radius: var(--corner);
+  background: color-mix(in srgb, var(--popover), var(--entry-fill) var(--entry-tint));
+}
+.modal-panel[data-entry] .modal-body {
+  scale: clamp(.4, 1 - var(--dialog-fold) * .96, 1);
+  opacity: clamp(0, 1.1 - var(--dialog-fold) * 2.5, 1);
+}
+/* 动画期间由弹窗接替按钮图文，原入口保留布局和键盘焦点。 */
+body:has(.modal-panel[data-entry="add"]) [data-dialog-trigger="add"],
+body:has(.modal-panel[data-entry="updates"]) [data-dialog-trigger="updates"],
+body:has(.modal-panel[data-entry="search"]) [data-dialog-trigger="search"] { opacity: 0; }
+.entry-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--primary-foreground);
+  font-size: .93rem;
+  font-weight: 500;
+  scale: calc(1.45 - var(--dialog-fold) * .45);
+  opacity: clamp(0, var(--dialog-fold) * 4 - 1.2, 1);
+  pointer-events: none;
+}
+.entry-face svg { width: 1.12rem; height: 1.12rem; }
+:is([data-entry="search"], [data-entry="updates"]) .entry-face svg { width: 1.17rem; height: 1.17rem; color: var(--foreground); }

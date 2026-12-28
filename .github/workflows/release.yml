@@ -1,0 +1,99 @@
+name: Publish WakePage
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TITLE: WakePage · 唤页 ${{ github.ref_name }}
+
+jobs:
+  check:
+    if: github.server_url == 'https://github.com' && github.repository == 'yuniyouguan/wake-page' && github.event.created
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Only release the commit at the tip of release
+        id: tag
+        run: |
+          commit=$(git rev-parse HEAD)
+          release=$(git ls-remote origin refs/heads/release | cut -f1)
+          if [[ "$commit" != "$release" ]]; then
+            echo "Skipping $GITHUB_REF_NAME outside the release branch tip"
+            exit 0
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.commit != ''
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.31.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+      - run: pnpm build:windows
+      - name: Sign once and prepare both manifests
+        run: node scripts/release/prepare.mjs
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      - name: Verify both installers using the app's public key
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib verifies_signed_release -- --ignored
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wake-page
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  github:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wake-page
+          path: release
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir="release/${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "$RELEASE_TITLE" --notes-file "$dir/notes.md" "$dir/github/"*
+
+  gitee:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wake-page
+          path: release
+      - name: Publish Gitee Release
+        run: node scripts/release/gitee.mjs
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          RELEASE_COMMIT: ${{ needs.check.outputs.commit }}

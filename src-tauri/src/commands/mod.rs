@@ -5,3 +5,5 @@ pub mod skill;
 
 pub mod categories;
 pub mod sites;
+#[cfg(windows)]
+pub mod updates;

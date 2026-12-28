@@ -1,25 +1,27 @@
 import type { Issue } from "@/lib/issues";
 
-/** 桌面和 AI 可以观察到的同一组服务阶段。 */
-export type Status = "stopped" | "preparing" | "starting" | "running" | "stopping" | "failed";
-
-/** 实例状态只来自当前进程，重启不恢复过期句柄。 */
-export interface Live {
-  /** 只有运行阶段可以打开网址。 */
-  status: Status;
-  /** 最近一次运行的标识。 */
-  runId: string | null;
-  /** 本次服务就绪时间，毫秒。 */
-  startedAt: number | null;
-  /** 由托管服务提供，允许入口位于子目录。 */
-  url: string | null;
-  /** 启动或运行失败的恢复建议。 */
-  error: Issue | null;
-  /** 等待截图或正在处理图片。 */
-  capturing: boolean;
-  /** 上一次截图未能写入，不影响正常访问。 */
-  coverFailed: boolean;
+/** 只有就绪后的实例才有访问地址、启动时间和封面任务。 */
+interface Inactive {
+  url: null;
+  startedAt: null;
+  capture: "idle";
 }
+
+/** 以原生阶段区分运行状态，错误及运行编号随对应阶段出现。 */
+export type Live =
+  | (Inactive & { status: "stopped"; runId: null; error: null })
+  | (Inactive & { status: "preparing" | "starting" | "stopping"; runId: string; error: null })
+  | (Inactive & { status: "failed"; runId: string; error: Issue })
+  | {
+      status: "running";
+      runId: string;
+      startedAt: number;
+      url: string;
+      error: null;
+      capture: "idle" | "capturing" | "failed";
+    };
+
+export type Status = Live["status"];
 
 /** 启动、打开、停止和重启共用操作队列。 */
 export type Action = "open" | "start" | "stop" | "restart";

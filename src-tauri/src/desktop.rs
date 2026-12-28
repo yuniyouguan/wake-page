@@ -2,17 +2,42 @@
 
 use crate::{
     app::{Backend, Library},
-    covers, diagnostics,
+    changes::Change,
+    diagnostics,
     error::DATABASE,
     mcp::McpState,
     platform,
-    runtime::Change,
 };
 use tauri::{App, AppHandle, Emitter, Manager};
 use tokio::sync::{
     broadcast::{Receiver, error::RecvError},
     mpsc,
 };
+
+/// 只有 Windows 登录启动项携带此参数。手动打开应用仍显示主窗口。
+pub(super) const AUTOSTART_ARG: &str = "--autostart";
+/// NSIS 安装完成后传回，恢复上次运行的网站，同时显示主窗口。
+pub(super) const UPDATED_ARG: &str = "--after-update";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Launch {
+    Manual,
+    Login,
+    Update,
+}
+
+impl Launch {
+    pub(super) fn current() -> Self {
+        // NSIS 会保留启动参数。登录启动后安装更新时，按更新处理并显示窗口。
+        if cfg!(windows) && std::env::args_os().any(|arg| arg == UPDATED_ARG) {
+            Self::Update
+        } else if cfg!(windows) && std::env::args_os().any(|arg| arg == AUTOSTART_ARG) {
+            Self::Login
+        } else {
+            Self::Manual
+        }
+    }
+}
 
 /// 桌面桥接只传变更种类，实际读取由前端合并。
 async fn forward_changes(mut events: Receiver<Change>, mut emit: impl FnMut(Change)) {
@@ -31,10 +56,7 @@ async fn forward_changes(mut events: Receiver<Change>, mut emit: impl FnMut(Chan
 }
 
 /// 数据库和静态服务初始化之前先启动唤页自身的诊断日志。
-pub fn setup(
-    app: &mut App,
-    autostart: bool,
-) -> std::result::Result<(), Box<dyn std::error::Error>> {
+pub fn setup(app: &mut App, launch: Launch) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     if diagnostics::init(&handle).is_err() {
         eprintln!("无法初始化诊断日志");
@@ -42,7 +64,7 @@ pub fn setup(
     #[cfg(windows)]
     if platform::tray::init(&handle).is_err() {
         log::warn!("无法创建原生托盘，保留主窗口退出入口");
-        if autostart {
+        if launch == Launch::Login {
             platform::tray::show_main(&handle);
         }
     }
@@ -56,7 +78,7 @@ pub fn setup(
     if let Ok(library) = &library {
         let events = library.changes.subscribe();
         // 先取走上一轮的名单，再允许桌面与 MCP 提交新操作。实际启动在后台执行。
-        tauri::async_runtime::block_on(library.begin_session(autostart));
+        tauri::async_runtime::block_on(library.begin_session(launch != Launch::Manual));
         let desktop = handle.clone();
         let closing = library.closing.clone();
         tauri::async_runtime::spawn(async move {
@@ -72,8 +94,8 @@ pub fn setup(
         let worker = library.clone();
         tauri::async_runtime::spawn(async move {
             tokio::select! {
-                _=worker.closing.cancelled()=>{},
-                _=covers::process(app,&worker,rx)=>{},
+                _ = worker.closing.cancelled() => {},
+                _ = worker.process_covers(rx, |url| platform::render_cover(&app, url)) => {},
             }
         });
     } else {
@@ -93,9 +115,11 @@ pub fn setup(
 /// 真正退出时关停 MCP、后台任务及受管实例，收进托盘不会触发此路径。
 pub fn shutdown(app: &AppHandle) {
     tauri::async_runtime::block_on(async {
-        app.state::<McpState>().shutdown().await;
+        let mcp = app.state::<McpState>();
         if let Ok(library) = app.state::<Backend>().library() {
-            library.shutdown().await;
+            tokio::join!(library.shutdown(), mcp.shutdown());
+        } else {
+            mcp.shutdown().await;
         }
     });
     log::info!("已释放本地服务");
@@ -105,7 +129,7 @@ pub fn shutdown(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::Signals;
+    use crate::changes::Signals;
 
     /// 订阅端落后时，后续只收到网站变更也要补齐被挤掉的统计和历史。
     #[tokio::test]

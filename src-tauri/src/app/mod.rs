@@ -1,5 +1,7 @@
 //! 应用用例组合网站库、服务与历史。桌面和 MCP 都只持有同一个实例。
 
+mod control;
+mod cover;
 mod edit;
 mod launch;
 mod operation;
@@ -7,25 +9,27 @@ mod session;
 #[cfg(test)]
 mod tests;
 
+use cover::Capture;
 pub use operation::{Action, Operation};
 
 use crate::{
-    catalog::{self, Site},
+    catalog::{self, Category, Site},
+    changes::{Change, Signals},
+    covers::Cache,
     db,
-    error::{Issue, Result},
+    error::Result,
     history::{self, End},
-    runtime::{Change, Live, Registry, Signals},
+    runtime::{Live, Registry},
     statistics,
 };
-use sea_orm::DatabaseConnection;
+use sea_orm::{DatabaseConnection, TransactionTrait};
 use serde::Serialize;
 use std::{
-    collections::VecDeque,
-    path::{Path, PathBuf},
+    path::Path,
     sync::{Arc, Mutex},
 };
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
+use tokio::{sync::mpsc, task::JoinSet};
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 /// 即使网站库迁移失败，桌面诊断、静态检测和 Skill 仍可独立使用。
 #[derive(Clone)]
@@ -46,18 +50,13 @@ pub struct Summary {
     #[serde(flatten)]
     pub site: Site,
     /// 当前启动进度。
-    #[serde(flatten)]
     pub live: Live,
 }
 
-/// 截图任务只接受运行模块产生的地址和 ID，外部无法传入任意 URL。
-pub struct Capture {
-    /// 不再运行或已删除时，丢弃旧任务的截图。
-    pub site_id: String,
-    /// 将任务关联到正确的运行。
-    pub run_id: String,
-    /// 主服务就绪地址。
-    pub url: String,
+/// 网站与分类从同一个数据库快照读取，封面只在桌面端附加。
+pub struct Snapshot {
+    pub sites: Vec<Summary>,
+    pub categories: Vec<Category>,
 }
 
 /// 同一应用进程拥有一个数据库连接池和一套服务注册表。
@@ -70,12 +69,14 @@ pub struct Library {
     pub(crate) slots: Registry,
     /// 退出时拒绝新任务。
     pub(crate) closing: CancellationToken,
+    /// 已接收的配置写入在关停时完成，不影响正常读写并发。
+    edits: TaskTracker,
     /// 已提交的短期操作，可按 ID 复查。
-    operations: Mutex<VecDeque<Operation>>,
+    operations: Mutex<operation::Operations>,
     /// 在桌面使用系统浏览器，测试使用可控的打开结果。
     browser: fn(&str) -> Result<()>,
     /// 封面文件目录。
-    pub covers: PathBuf,
+    pub covers: Cache,
     /// 单一消费者顺序渲染，避免并发创建大量 WebView。
     captures: Option<mpsc::Sender<Capture>>,
 }
@@ -100,9 +101,10 @@ impl Library {
             changes,
             slots,
             closing: CancellationToken::new(),
+            edits: TaskTracker::new(),
             operations: Mutex::default(),
             browser,
-            covers: root.join("cache/covers"),
+            covers: Cache(root.join("cache/covers")),
             captures,
         }))
     }
@@ -113,10 +115,14 @@ impl Library {
         Summary { site, live }
     }
 
-    /// 首次挂载和重新连接时拉取完整快照。
-    pub async fn list(&self) -> Result<Vec<Summary>> {
-        let rows = catalog::list(&self.db).await?;
-        Ok(rows.into_iter().map(|site| self.summary(site)).collect())
+    /// 只在读取持久化配置时占用连接，投影实时状态前归还。
+    pub async fn snapshot(&self) -> Result<Snapshot> {
+        let txn = self.db.begin().await?;
+        let rows = catalog::list(&txn).await?;
+        let categories = catalog::categories::list(&txn).await?;
+        txn.commit().await?;
+        let sites = rows.into_iter().map(|site| self.summary(site)).collect();
+        Ok(Snapshot { sites, categories })
     }
 
     /// 返回指定网站的最新配置和状态。
@@ -124,49 +130,37 @@ impl Library {
         Ok(self.summary(catalog::get(&self.db, id).await?))
     }
 
-    /// 仅处理应用自己的缓存文件。
-    async fn clear_cover(&self, id: &str) {
-        if let Err(e) = tokio::fs::remove_file(self.covers.join(format!("{id}.webp"))).await
-            && e.kind() != std::io::ErrorKind::NotFound
-        {
-            log::warn!("封面清理失败 {:?}", e.kind());
+    /// 退出与隐藏窗口分开处理。各站并行释放监听器，等统计和已接收的修改写完。
+    pub async fn shutdown(self: &Arc<Self>) {
+        self.closing.cancel();
+        self.edits.close();
+        let mut stops = JoinSet::new();
+        for slot in self.slots.all() {
+            if slot
+                .instance
+                .try_lock()
+                .is_ok_and(|instance| instance.is_none())
+            {
+                continue;
+            }
+            let app = self.clone();
+            stops.spawn(async move {
+                let mut instance = slot.instance.lock().await;
+                app.stop(&slot, &mut instance, End::Shutdown, None).await;
+            });
         }
+        while let Some(result) = stops.join_next().await {
+            if result.is_err() {
+                log::warn!("站点关停任务异常结束");
+            }
+        }
+        self.edits.wait().await;
     }
 
-    /// 封面独立于服务就绪结果，刷新请求也只能针对当前运行实例。
-    pub fn queue_cover(&self, id: &str) -> Result<()> {
-        let slot = self.slots.slot(id)?;
-        let permit = self
-            .captures
-            .as_ref()
-            .and_then(|tx| tx.try_reserve().ok())
-            .ok_or(Issue::new("COVER_FAILED", "封面暂时无法生成，请稍后重试。"))?;
-        if let Some((run_id, url)) = slot.begin_capture()? {
-            permit.send(Capture {
-                site_id: id.to_owned(),
-                run_id,
-                url,
-            });
-            self.changes.send(Change::Cover);
+    fn accepting(&self) -> Result<()> {
+        if self.closing.is_cancelled() {
+            return Err(crate::error::CANCELLED);
         }
         Ok(())
-    }
-
-    /// 只有已登记的内部 ID 能用作缓存文件名，不接受用户传入的任意文件路径。
-    pub async fn read_cover(&self, id: &str) -> Result<Vec<u8>> {
-        self.slots.slot(id)?;
-        tokio::fs::read(self.covers.join(format!("{id}.webp")))
-            .await
-            .map_err(|_| Issue::new("COVER_FAILED", "封面暂时不可用。"))
-    }
-
-    /// 退出与隐藏窗口分开处理。逐个等待实例和统计写入完成。
-    pub async fn shutdown(&self) {
-        self.closing.cancel();
-        let slots = self.slots.all();
-        for slot in slots {
-            let mut instance = slot.instance.lock().await;
-            self.stop(&slot, &mut instance, End::Shutdown, None).await;
-        }
     }
 }

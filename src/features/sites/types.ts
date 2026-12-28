@@ -1,6 +1,16 @@
 import type { Category } from "@/features/categories/model";
 import type { Live } from "@/features/runtime/types";
 
+/** 服务配置独立于网站名称和实时状态，停止后仍保留。 */
+export interface SiteService {
+  key: string;
+  driver: "static";
+  /** 文件模式只允许读取入口本身。 */
+  scope: "file" | "directory";
+  /** 保留端口以维持浏览器的本地存储来源。 */
+  port: number;
+}
+
 /** 持久化网站信息，由原生端从网站和主服务配置组装。 */
 export interface SiteConfig {
   /** 同一网站在重命名、移动和重启时保持不变。 */
@@ -11,14 +21,9 @@ export interface SiteConfig {
   folder: string;
   /** 相对于项目目录的 HTML 入口。 */
   entry: string;
-  /** 文件模式只允许读取入口本身。 */
-  scope: "file" | "directory";
   /** 分类 ID 或虚拟的 other。 */
   category: string;
-  /** 运行驱动，与网站使用的框架无关。 */
-  driver: "static";
-  /** 即使下线也保留端口，避免改变浏览器的本地存储来源。 */
-  port: number;
+  service: SiteService;
   /** 默认浏览器。 */
   openMode: "browser";
   /** 快速启动的收藏顺序，未收藏时为空。 */
@@ -30,7 +35,8 @@ export interface SiteConfig {
 }
 
 /** 列表只需要配置、实时状态和封面版本。访问与日志单独读取。 */
-export interface Site extends SiteConfig, Live {
+export interface Site extends SiteConfig {
+  live: Live;
   /** 最近一次成功写入封面的时间。 */
   cover: number | null;
 }
@@ -56,7 +62,7 @@ export interface ImportSite {
 }
 
 /** 只读检测结果，不含登记后的端口、收藏与运行状态。 */
-export type Project = Pick<SiteConfig, "name" | "entry" | "scope" | "driver"> & {
+export type Project = Pick<SiteConfig, "name" | "entry"> & Pick<SiteService, "scope" | "driver"> & {
   /** 规范化的项目目录，不能替换用户最初选择的路径。 */
   root: string;
   /** 项目配置文件建议的分类。 */

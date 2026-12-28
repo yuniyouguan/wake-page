@@ -28,9 +28,17 @@ pub fn endpoint() -> String {
 /// 应用启动与安装 Skill 时复用同一监听器，避免并发绑定同一端口。
 pub struct McpState {
     /// 控制重试与关停的唯一监听器。
-    server: Mutex<Option<Server>>,
+    server: Mutex<Listener>,
     /// 桌面端复用的网站库。
     backend: Backend,
+}
+
+#[derive(Default)]
+enum Listener {
+    #[default]
+    Idle,
+    Running(Server),
+    Closed,
 }
 
 /// 运行期只持有本应用创建的服务。
@@ -82,7 +90,8 @@ impl McpState {
 
     /// 退出前释放 HTTP 监听器，避免活动客户端无限拖延关停。
     pub async fn shutdown(&self) {
-        if let Some(mut server) = self.server.lock().await.take() {
+        let current = std::mem::replace(&mut *self.server.lock().await, Listener::Closed);
+        if let Listener::Running(mut server) = current {
             drop(server._shutdown);
             if tokio::time::timeout(std::time::Duration::from_secs(2), &mut server.task)
                 .await
@@ -98,11 +107,10 @@ impl McpState {
     /// 已运行时直接复用。只尝试固定回环地址，不接管占用端口的其他进程。
     pub async fn ensure_running(&self) -> Result<(), &'static str> {
         let mut slot = self.server.lock().await;
-        if slot
-            .as_ref()
-            .is_some_and(|server| !server.task.is_finished())
-        {
-            return Ok(());
+        match &*slot {
+            Listener::Closed => return Err("CANCELLED"),
+            Listener::Running(server) if !server.task.is_finished() => return Ok(()),
+            _ => {}
         }
         let listener = TcpListener::bind(ADDRESS)
             .await
@@ -110,7 +118,9 @@ impl McpState {
                 io::ErrorKind::AddrInUse => "PORT_IN_USE",
                 _ => "LISTEN_FAILED",
             })?;
-        *slot = Some(Server::start(listener, self.backend.clone()).map_err(|_| "LISTEN_FAILED")?);
+        *slot = Listener::Running(
+            Server::start(listener, self.backend.clone()).map_err(|_| "LISTEN_FAILED")?,
+        );
         Ok(())
     }
 }

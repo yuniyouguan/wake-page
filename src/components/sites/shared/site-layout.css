@@ -1,0 +1,44 @@
+/* 按实际内容宽度排卡片，滚动条浮在外侧留白上。 */
+.site-area { container-type: inline-size; }
+.site-grid {
+  --site-columns: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--site-columns), minmax(0, 1fr));
+  gap: var(--card-gap);
+}
+/* 为站名、状态和启动操作预留约 240px，再按列数计入卡片间隔。 */
+@container (min-width: 496px) {
+  .site-grid { --site-columns: 2; }
+}
+@container (min-width: 736px) {
+  .site-grid { --site-columns: 3; }
+}
+@container (min-width: 1008px) {
+  .site-grid { --site-columns: 4; }
+}
+.site-list {
+  --site-columns: 1;
+  row-gap: 0;
+  padding-inline: 16px;
+}
+/* 列头和每一行共用列宽，停止后操作数量减少也不会错位。 */
+.library-row {
+  display: grid;
+  align-items: center;
+  column-gap: 8px;
+  grid-template-columns: minmax(0, 1.6fr) 1fr .96fr .7fr 1fr 13.4rem;
+}
+@container (max-width: 800px) {
+  .library-row { grid-template-columns: minmax(0, 1fr) 5.8rem 5.5rem 3.7rem 6rem 11.5rem; }
+}
+@container (max-width: 695px) {
+  .library-row { grid-template-columns: minmax(0, 1fr) 5.5rem 3.7rem 6rem 11.5rem; }
+  .library-row .entry-type { display: none; }
+}
+@container (max-width: 555px) {
+  .library-row { grid-template-columns: minmax(0, 1fr) 5.5rem 8rem; }
+  .library-row .last-used, .library-row .entry-address { display: none; }
+}
+.site-entry { min-width: 0; }
+.site-entry button:disabled { cursor: default; }
+.site-entry .entry-address { color: var(--muted-foreground); white-space: nowrap; user-select: text; font-variant-numeric: tabular-nums; }

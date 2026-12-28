@@ -2,10 +2,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { defineStore } from "pinia";
 import { reactive } from "vue";
 import { useLogsStore } from "@/features/logs/store";
-import { starting, type Action, type Status } from "@/features/runtime/types";
+import { starting, type Action, type Live } from "@/features/runtime/types";
 import { useSitesStore } from "@/features/sites/store";
 import { useDesktopStore } from "@/stores/desktop";
 import { useNoticeStore } from "@/stores/notice";
+
+/** 运行操作只依赖稳定标识和最新的运行状态。 */
+type RuntimeSite = { id: string; live: Live };
 
 /** 卡片、菜单、搜索与详情共享运行请求。实际句柄和状态只由 Rust 持有。 */
 export const useRuntimeStore = defineStore("runtime", () => {
@@ -21,8 +24,21 @@ export const useRuntimeStore = defineStore("runtime", () => {
   const logs = useLogsStore();
 
   /** 允许来自任一入口的取消操作。 */
-  function busy(site: { id: string; status: Status }) {
-    return pending.has(site.id) || starting(site.status) || site.status === "stopping";
+  function busy(site: RuntimeSite) {
+    return pending.has(site.id) || starting(site.live.status) || site.live.status === "stopping";
+  }
+
+  /** 卡片、列表、菜单和详情使用同一个动作判断。停止可以打断进行中的启动。 */
+  function controls(site: RuntimeSite) {
+    const running = site.live.status === "running";
+    const canCancel = starting(site.live.status);
+    return {
+      running,
+      canCancel,
+      busy: busy(site),
+      openLabel: running ? "sites.open" : "sites.launch",
+      stopLabel: canCancel ? "dialogs.cancel" : "sites.stop",
+    };
   }
 
   /** 同一动作只提交一次。和 MCP 一样，由原生事件同步操作期间和完成后的状态。 */
@@ -45,5 +61,5 @@ export const useRuntimeStore = defineStore("runtime", () => {
     }
   }
 
-  return { busy, control };
+  return { busy, controls, control };
 });

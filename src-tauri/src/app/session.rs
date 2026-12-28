@@ -1,13 +1,13 @@
-//! Windows 登录时恢复上次在运行的网站，不启动浏览器或重放用户的打开操作。
+//! Windows 登录或安装更新后恢复上次在运行的网站，不重放用户的打开操作。
 
-use super::{Action, Library, Operation};
-use crate::{db::entity::resume, error::Issue, runtime::Change};
+use super::{Action, Library};
+use crate::{changes::Change, db::entity::resume, error::Issue};
 use sea_orm::{ActiveValue::Set, EntityTrait};
 use std::sync::Arc;
 
 impl Library {
     /// 用一条 DELETE RETURNING 取出上一轮的名单。手动启动也会开启新一轮，不继承旧站点。
-    pub async fn begin_session(self: &Arc<Self>, autostart: bool) {
+    pub async fn begin_session(self: &Arc<Self>, restore: bool) {
         let Ok(previous) = resume::Entity::delete_many()
             .exec_with_returning(&self.db)
             .await
@@ -16,17 +16,14 @@ impl Library {
             self.changes.send(Change::StorageWarning);
             return;
         };
-        if !autostart {
+        if !restore {
             return;
         }
         for site in previous {
             let app = self.clone();
             tokio::spawn(async move {
-                if let Err(issue) = app
-                    .execute(&site.site_id, Action::Start, &Operation::new_id())
-                    .await
-                {
-                    log::warn!("登录时恢复网站失败 {}", issue.code);
+                if let Err(issue) = app.control(&site.site_id, Action::Start).await {
+                    log::warn!("恢复网站失败 {}", issue.code);
                 }
             });
         }

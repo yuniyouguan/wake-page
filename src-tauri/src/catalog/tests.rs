@@ -26,7 +26,7 @@ async fn concurrent_import_survives_reopen_and_reuses_the_same_record() {
     let (one, two) = (one.unwrap(), two.unwrap());
     assert_ne!(one.created, two.created);
     assert_eq!(one.site.id, two.site.id);
-    assert_eq!(one.site.scope, two.site.scope);
+    assert_eq!(one.site.service.scope, two.site.service.scope);
     assert_eq!(one.site.name, two.site.name);
     let id = one.site.id;
     favorites(&db, vec![id.clone()]).await.unwrap();
@@ -36,7 +36,7 @@ async fn concurrent_import_survives_reopen_and_reuses_the_same_record() {
     assert_eq!(library.len(), 1);
     assert_eq!(library[0].favorite_order, Some(0));
     assert!(library[0].last_used.is_none());
-    assert_eq!(library[0].port, two.site.port);
+    assert_eq!(library[0].service.port, two.site.service.port);
     let html = root.join("another.html");
     fs::write(&html, "new").unwrap();
     assert_eq!(
@@ -44,7 +44,7 @@ async fn concurrent_import_survives_reopen_and_reuses_the_same_record() {
             &db,
             Import {
                 path: html,
-                port: Some(two.site.port),
+                port: Some(two.site.service.port),
                 ..Default::default()
             }
         )

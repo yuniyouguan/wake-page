@@ -1,8 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useAsyncState } from "@vueuse/core";
 import { defineStore } from "pinia";
-import { computed, shallowRef, watch } from "vue";
+import { computed } from "vue";
 import { uncategorized, type CategoryDraft } from "@/features/categories/model";
+import { useFavorites } from "@/features/sites/composables/useFavorites";
 import { siteAddress } from "@/features/sites/format";
 import type { Imported, ImportSite, Project, Site, SiteSettingsDraft, Snapshot } from "@/features/sites/types";
 import { explain } from "@/lib/issues";
@@ -32,28 +33,9 @@ export const useSitesStore = defineStore("sites", () => {
   /** 表单可选择未分类，分类管理只编辑实际记录。 */
   const choices = computed(() => [...categories.value, uncategorized]);
   /** 只统计实际就绪的服务。 */
-  const running = computed(() => items.value.filter(site => site.status === "running"));
+  const running = computed(() => items.value.filter(site => site.live.status === "running"));
   /** 仅曾经成功交给浏览器打开的网站属于最近使用。 */
   const recent = computed(() => items.value.filter(site => site.lastUsed !== null));
-  /** 拖动后立即反映顺序，成功读回或失败回滚后清除。 */
-  const pendingFavorites = shallowRef<string[]>();
-  /** 高频调序时串行写入，避免旧顺序后到。 */
-  let savingFavorites = Promise.resolve();
-  /** 以已保存的顺序为基准，允许 0 表示首项。 */
-  const savedFavorites = computed(() => items.value
-    .filter(site => site.favoriteOrder !== null)
-    .sort((a, b) => a.favoriteOrder! - b.favoriteOrder!)
-    .map(site => site.id));
-  /** 连续调序时，较早的快照不能覆盖用户最新一次拖放。 */
-  const favoriteIds = computed(() => pendingFavorites.value ?? savedFavorites.value);
-  /** 网站删除后不再显示在收藏区。 */
-  const favorites = computed(() => favoriteIds.value.flatMap(id => byId.value.get(id) ?? []));
-
-  watch(savedFavorites, ids => {
-    // 收藏与移除通知可能合并，已经移除的网站不会再出现在确认快照中。
-    const pending = pendingFavorites.value?.filter(id => byId.value.has(id));
-    if (pending?.length === ids.length && ids.every((id, i) => id === pending[i])) pendingFavorites.value = undefined;
-  });
 
   /** 变更通知可能先于命令返回。仅在未订阅时由写入方主动拉取快照。 */
   async function save<T>(request: Promise<T>) {
@@ -61,6 +43,10 @@ export const useSitesStore = defineStore("sites", () => {
     if (!shell.listening) await reload();
     return result;
   }
+
+  const { favorites, isFavorite, toggleFavorite, setFavorites } = useFavorites(
+    byId, ids => save(invoke<void>("save_favorites", { ids })),
+  );
 
   /** 按显示名或保留的本机地址搜索。 */
   function search(keyword: string) {
@@ -74,32 +60,6 @@ export const useSitesStore = defineStore("sites", () => {
   /** 分类移除后自动回到未分类。 */
   function category(id: string) {
     return categories.value.find(item => item.id === id) ?? uncategorized;
-  }
-
-  /** 菜单、收藏按钮与详情页共享同一判断。 */
-  function isFavorite(id: string) {
-    return favoriteIds.value.includes(id);
-  }
-
-  /** 串行保存可见顺序，写入失败时只回滚尚未被下一次拖放替代的预览。 */
-  function setFavorites(ids: string[]) {
-    pendingFavorites.value = ids;
-    savingFavorites = savingFavorites.then(async () => {
-      try {
-        await save(invoke("save_favorites", { ids }));
-      } catch (cause) {
-        if (pendingFavorites.value === ids) pendingFavorites.value = undefined;
-        notice.report(cause);
-      }
-    });
-    return savingFavorites;
-  }
-
-  /** 新收藏排在首位，取消收藏保留其余顺序。 */
-  function toggleFavorite(id: string) {
-    return setFavorites(isFavorite(id)
-      ? favoriteIds.value.filter(item => item !== id)
-      : [id, ...favoriteIds.value]);
   }
 
   /** 拖放和键盘移动共用可见顺序，指针落到列表外时不提交。 */

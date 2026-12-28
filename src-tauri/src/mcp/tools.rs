@@ -77,8 +77,8 @@ impl WakePage {
         let info = app.summary(saved.site);
         Ok(CallToolResult::structured(json!({
             "outcome": "completed", "siteId": info.site.id, "created": saved.created,
-            "name": info.site.name, "port": info.site.port, "status": info.live.status,
-            "scope": info.site.scope
+            "name": info.site.name, "port": info.site.service.port, "status": info.live.status,
+            "scope": info.site.service.scope
         })))
     }
 
@@ -91,15 +91,15 @@ impl WakePage {
     async fn list_sites(&self, Parameters(input): Parameters<Search>) -> AppResult<CallToolResult> {
         let app = self.0.library()?;
         let query = input.query.unwrap_or_default().trim().to_lowercase();
-        let sites = app.list().await?.into_iter()
+        let snapshot = app.snapshot().await?;
+        let sites = snapshot.sites.into_iter()
             .filter(|s| s.site.name.to_lowercase().contains(&query) || s.site.url().contains(&query))
             .map(|s| json!({
                 "siteId": s.site.id, "name": s.site.name, "root": s.site.folder, "entry": s.site.entry,
-                "port": s.site.port, "status": s.live.status, "category": s.site.category, "url": s.live.url
+                "port": s.site.service.port, "status": s.live.status, "category": s.site.category, "url": s.live.url
             })).collect::<Vec<_>>();
-        let categories = catalog::categories::list(&app.db).await?;
         Ok(CallToolResult::structured(json!({
-            "outcome": "completed", "sites": sites, "categories": categories
+            "outcome": "completed", "sites": sites, "categories": snapshot.categories
         })))
     }
 
@@ -120,7 +120,7 @@ impl WakePage {
         Ok(CallToolResult::structured(json!({
             "outcome": "completed", "siteId": item.site.id, "name": item.site.name,
             "root": item.site.folder, "entry": item.site.entry, "category": item.site.category,
-            "scope": item.site.scope, "port": item.site.port, "runtime": { "type": item.site.driver },
+            "scope": item.site.service.scope, "port": item.site.service.port, "runtime": { "type": item.site.service.driver },
             "openMode": item.site.open_mode, "status": item.live.status, "runId": item.live.run_id,
             "url": item.live.url, "error": item.live.error, "operation": operation
         })))
