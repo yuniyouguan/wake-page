@@ -3,6 +3,11 @@
 use crate::catalog::Site;
 use std::net::{Ipv4Addr, UdpSocket};
 
+/// 允许网站使用的局域网 IPv4 范围，避免把公网或 VPN 地址当作局域网地址。
+pub(crate) fn is_lan_ipv4(ip: Ipv4Addr) -> bool {
+    ip.is_private() || ip.is_link_local()
+}
+
 /// 绑定局域网时选择系统默认路由对应的 IPv4。UDP connect 只解析本地路由，不发送数据。
 fn host(allow_lan: bool) -> String {
     if !allow_lan {
@@ -20,11 +25,9 @@ fn host(allow_lan: bool) -> String {
         return Ipv4Addr::LOCALHOST.to_string();
     }
     match socket.local_addr().ok().map(|address| address.ip()) {
-        Some(std::net::IpAddr::V4(ip)) if !ip.is_unspecified() && !ip.is_loopback() => {
-            ip.to_string()
-        }
+        Some(std::net::IpAddr::V4(ip)) if is_lan_ipv4(ip) => ip.to_string(),
         _ => {
-            log::warn!("无法解析局域网访问地址，系统未返回可用 IPv4");
+            log::warn!("无法解析局域网访问地址，默认路由不是 RFC1918 或链路本地 IPv4");
             Ipv4Addr::LOCALHOST.to_string()
         }
     }
@@ -61,5 +64,14 @@ mod tests {
     fn lan_mode_returns_an_ipv4_or_loopback_fallback() {
         let value = host(true);
         assert!(value.parse::<Ipv4Addr>().is_ok());
+    }
+
+    #[test]
+    fn only_private_and_link_local_ipv4_are_lan_addresses() {
+        assert!(is_lan_ipv4(Ipv4Addr::new(10, 0, 0, 1)));
+        assert!(is_lan_ipv4(Ipv4Addr::new(172, 16, 0, 1)));
+        assert!(is_lan_ipv4(Ipv4Addr::new(192, 168, 1, 1)));
+        assert!(is_lan_ipv4(Ipv4Addr::new(169, 254, 1, 1)));
+        assert!(!is_lan_ipv4(Ipv4Addr::new(8, 8, 8, 8)));
     }
 }
