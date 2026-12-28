@@ -28,6 +28,22 @@ pub struct Target {
     pub site_id: String,
 }
 
+/// 修改网站的网络监听配置。
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Access {
+    /// 由导入或查询返回的网站标识。
+    pub site_id: String,
+    /// 开启后绑定 0.0.0.0，关闭后仅绑定 127.0.0.1。
+    pub allow_lan: bool,
+    /// 请求头读取超时，单位为秒。省略时保留当前值。
+    pub header_timeout_seconds: Option<u32>,
+    /// 允许的总连接数。省略时保留当前值。
+    pub max_connections: Option<u32>,
+    /// 允许的单 IP 连接数。省略时保留当前值。
+    pub max_connections_per_peer: Option<u32>,
+}
+
 /// 单个网站和指定操作的最新快照。
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

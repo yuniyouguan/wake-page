@@ -5,7 +5,7 @@ import { computed } from "vue";
 import { uncategorized, type CategoryDraft } from "@/features/categories/model";
 import { useFavorites } from "@/features/sites/composables/useFavorites";
 import { siteAddress } from "@/features/sites/format";
-import type { Imported, ImportSite, Project, Site, SiteSettingsDraft, Snapshot } from "@/features/sites/types";
+import type { Imported, ImportSite, Project, Site, SiteServiceOptions, SiteSettingsDraft, Snapshot } from "@/features/sites/types";
 import { explain } from "@/lib/issues";
 import { useDesktopStore } from "@/stores/desktop";
 import { useNoticeStore } from "@/stores/notice";
@@ -113,6 +113,11 @@ export const useSitesStore = defineStore("sites", () => {
     return save(invoke<void>("update_site", { input }));
   }
 
+  /** 修改静态服务网络配置，运行中的网站由原生端负责短暂停止并恢复。 */
+  function setAccess(siteId: string, options: SiteServiceOptions) {
+    return save(invoke<void>("set_site_access", { siteId, options }));
+  }
+
   /** 仅在后端确认移除后更新列表。 */
   function remove(id: string) {
     return save(invoke<void>("remove_site", { id }));
@@ -147,6 +152,6 @@ export const useSitesStore = defineStore("sites", () => {
   return {
     ready, problem, reload, items, byId, categories, category, choices, running, recent,
     favorites, search, isFavorite, toggleFavorite, moveFavorite, moveCategory, saveCategory, removeCategory,
-    chooseProject, inspectProject, add, updateSettings, remove, readCover, refreshCover, openFolder,
+    chooseProject, inspectProject, add, updateSettings, setAccess, remove, readCover, refreshCover, openFolder,
   };
 });

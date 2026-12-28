@@ -3,7 +3,7 @@
 use super::requests::*;
 use crate::{
     app::{Action, Backend},
-    catalog::{self, Import},
+    catalog::{self, Import, ServiceOptionsPatch},
     error::{Issue, Result as AppResult},
     history, project,
 };
@@ -78,7 +78,10 @@ impl WakePage {
         Ok(CallToolResult::structured(json!({
             "outcome": "completed", "siteId": info.site.id, "created": saved.created,
             "name": info.site.name, "port": info.site.service.port, "status": info.live.status,
-            "scope": info.site.service.scope
+            "scope": info.site.service.scope, "allowLan": info.site.service.allow_lan,
+            "headerTimeoutSeconds": info.site.service.header_timeout_seconds,
+            "maxConnections": info.site.service.max_connections,
+            "maxConnectionsPerPeer": info.site.service.max_connections_per_peer
         })))
     }
 
@@ -96,7 +99,12 @@ impl WakePage {
             .filter(|s| s.site.name.to_lowercase().contains(&query) || s.site.url().contains(&query))
             .map(|s| json!({
                 "siteId": s.site.id, "name": s.site.name, "root": s.site.folder, "entry": s.site.entry,
-                "port": s.site.service.port, "status": s.live.status, "category": s.site.category, "url": s.live.url
+                "port": s.site.service.port, "status": s.live.status, "category": s.site.category,
+                "allowLan": s.site.service.allow_lan,
+                "headerTimeoutSeconds": s.site.service.header_timeout_seconds,
+                "maxConnections": s.site.service.max_connections,
+                "maxConnectionsPerPeer": s.site.service.max_connections_per_peer,
+                "url": s.live.url
             })).collect::<Vec<_>>();
         Ok(CallToolResult::structured(json!({
             "outcome": "completed", "sites": sites, "categories": snapshot.categories
@@ -122,7 +130,44 @@ impl WakePage {
             "root": item.site.folder, "entry": item.site.entry, "category": item.site.category,
             "scope": item.site.service.scope, "port": item.site.service.port, "runtime": { "type": item.site.service.driver },
             "openMode": item.site.open_mode, "status": item.live.status, "runId": item.live.run_id,
-            "url": item.live.url, "error": item.live.error, "operation": operation
+            "allowLan": item.site.service.allow_lan,
+            "headerTimeoutSeconds": item.site.service.header_timeout_seconds,
+            "maxConnections": item.site.service.max_connections,
+            "maxConnectionsPerPeer": item.site.service.max_connections_per_peer,
+            "url": item.live.url, "error": item.live.error,
+            "operation": operation
+        })))
+    }
+
+    /// 设置网站网络监听配置。运行中的网站会短暂停止并按新配置恢复。
+    #[tool(annotations(
+        destructive_hint = false,
+        idempotent_hint = true,
+        open_world_hint = false
+    ))]
+    async fn set_site_access(
+        &self,
+        Parameters(input): Parameters<Access>,
+    ) -> AppResult<CallToolResult> {
+        let app = self.0.library()?;
+        app.set_service_options(
+            &input.site_id,
+            ServiceOptionsPatch {
+                allow_lan: input.allow_lan,
+                header_timeout_seconds: input.header_timeout_seconds,
+                max_connections: input.max_connections,
+                max_connections_per_peer: input.max_connections_per_peer,
+            },
+        )
+        .await?;
+        let item = app.get(&input.site_id).await?;
+        Ok(CallToolResult::structured(json!({
+            "outcome": "completed", "siteId": item.site.id,
+            "allowLan": item.site.service.allow_lan,
+            "headerTimeoutSeconds": item.site.service.header_timeout_seconds,
+            "maxConnections": item.site.service.max_connections,
+            "maxConnectionsPerPeer": item.site.service.max_connections_per_peer,
+            "status": item.live.status, "url": item.live.url
         })))
     }
 

@@ -5,6 +5,7 @@ import { DialogClose, DialogDescription, DialogTitle } from "reka-ui";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import CategorySelect from "@/components/sites/categories/CategorySelect.vue";
 import PathPicker from "@/components/sites/shared/PathPicker.vue";
 import { useProjectInspection } from "@/features/sites/composables/useProjectInspection";
@@ -39,6 +40,8 @@ const category = computed({
 });
 /** 留空时让系统分配端口。 */
 const port = ref("");
+/** 新登记的网站默认只绑定本机，用户明确开启后才允许局域网连接。 */
+const allowLan = ref(false);
 /** 登记过程中禁用重复操作。 */
 const saving = ref(false);
 /** 等待期间保持输入并明确当前阶段。 */
@@ -60,6 +63,7 @@ async function submit() {
     const result = await sites.add({
       path: path.value, name: name.value, category: category.value,
       port: port.value ? Number(port.value) : undefined,
+      allowLan: allowLan.value,
     });
     emit("add", result);
   } catch (cause) {
@@ -94,6 +98,13 @@ async function submit() {
           <input v-model="port" type="number" min="1" max="65535" :placeholder="t('inspection.auto')" :readonly="saving" />
         </label>
       </div>
+      <div class="lan-access">
+        <div>
+          <strong>{{ t("detail.lanAccess") }}</strong>
+          <small id="add-lan-access-hint">{{ t("detail.lanAccessHint") }}</small>
+        </div>
+        <Switch v-model="allowLan" aria-describedby="add-lan-access-hint" :disabled="saving" />
+      </div>
     </template>
     <small v-if="error" role="alert" class="text-destructive">{{ error }}</small>
     <div class="flex justify-end gap-2">
@@ -106,3 +117,10 @@ async function submit() {
     </div>
   </form>
 </template>
+
+<style scoped>
+.lan-access { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lan-access > div { display: grid; gap: 3px; min-width: 0; }
+.lan-access strong { font-size: .89rem; font-weight: 500; }
+.lan-access small { color: var(--muted-foreground); font-size: .82rem; line-height: 1.4; }
+</style>

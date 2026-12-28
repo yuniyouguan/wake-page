@@ -1,6 +1,9 @@
 //! 登记、重新定位和排序均在本地事务内完成。异步入口检测在获取连接之前进行。
 
-use super::{Import, ImportResult, MAIN_SERVICE, Site, Update, categories, query::existing};
+use super::{
+    DEFAULT_HEADER_TIMEOUT_SECONDS, DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_CONNECTIONS_PER_PEER,
+    Import, ImportResult, MAIN_SERVICE, ServiceOptions, Site, Update, categories, query::existing,
+};
 use crate::{
     db::entity::{service, site},
     error::{Issue, MISSING, PORT_BUSY, Result},
@@ -79,6 +82,17 @@ pub async fn import(db: &DatabaseConnection, input: Import) -> Result<ImportResu
         .map(str::trim)
         .filter(|n| !n.is_empty())
         .unwrap_or(&detected.name);
+    let options = ServiceOptions {
+        allow_lan: input.allow_lan.unwrap_or(false),
+        header_timeout_seconds: input
+            .header_timeout_seconds
+            .unwrap_or(DEFAULT_HEADER_TIMEOUT_SECONDS),
+        max_connections: input.max_connections.unwrap_or(DEFAULT_MAX_CONNECTIONS),
+        max_connections_per_peer: input
+            .max_connections_per_peer
+            .unwrap_or(DEFAULT_MAX_CONNECTIONS_PER_PEER),
+    };
+    options.validate()?;
     let row = site::Model {
         id: id.clone(),
         name: name.to_owned(),
@@ -98,6 +112,10 @@ pub async fn import(db: &DatabaseConnection, input: Import) -> Result<ImportResu
         working_dir: ".".into(),
         port,
         serve_scope: detected.scope.as_str().into(),
+        allow_lan: options.allow_lan,
+        header_timeout_seconds: options.header_timeout_seconds as i32,
+        max_connections: options.max_connections as i32,
+        max_connections_per_peer: options.max_connections_per_peer as i32,
     };
     site::Entity::insert(row.clone().into_active_model())
         .exec(&txn)
@@ -130,7 +148,30 @@ pub async fn update(db: &DatabaseConnection, draft: Update) -> Result<()> {
         updated_at: Set(Utc::now().timestamp_millis()),
         ..Default::default()
     };
-    if project.is_some() || draft.port.is_some() {
+    let service_changed = project.is_some()
+        || draft.port.is_some()
+        || draft.allow_lan.is_some()
+        || draft.header_timeout_seconds.is_some()
+        || draft.max_connections.is_some()
+        || draft.max_connections_per_peer.is_some();
+    if service_changed {
+        let current = service::Entity::find_by_id((draft.id.clone(), MAIN_SERVICE.into()))
+            .one(&txn)
+            .await?
+            .ok_or(MISSING)?;
+        let options = ServiceOptions {
+            allow_lan: draft.allow_lan.unwrap_or(current.allow_lan),
+            header_timeout_seconds: draft
+                .header_timeout_seconds
+                .unwrap_or(current.header_timeout_seconds as u32),
+            max_connections: draft
+                .max_connections
+                .unwrap_or(current.max_connections as u32),
+            max_connections_per_peer: draft
+                .max_connections_per_peer
+                .unwrap_or(current.max_connections_per_peer as u32),
+        };
+        options.validate()?;
         let mut main = service::ActiveModel {
             site_id: Set(draft.id.clone()),
             service_key: Set(MAIN_SERVICE.into()),
@@ -139,6 +180,10 @@ pub async fn update(db: &DatabaseConnection, draft: Update) -> Result<()> {
         if let Some(port) = draft.port {
             main.port = Set(assign_port(&txn, Some(port), Some(&draft.id)).await?);
         }
+        main.allow_lan = Set(options.allow_lan);
+        main.header_timeout_seconds = Set(options.header_timeout_seconds as i32);
+        main.max_connections = Set(options.max_connections as i32);
+        main.max_connections_per_peer = Set(options.max_connections_per_peer as i32);
         if let Some(project) = project {
             if existing(&txn, &project)
                 .await?
@@ -155,6 +200,27 @@ pub async fn update(db: &DatabaseConnection, draft: Update) -> Result<()> {
     }
     site::Entity::update(row).exec(&txn).await?;
     txn.commit().await?;
+    Ok(())
+}
+
+/// 仅修改监听范围，避免 MCP 为了改一个开关覆盖名称或分类。
+pub async fn update_service_options(
+    db: &DatabaseConnection,
+    id: &str,
+    options: ServiceOptions,
+) -> Result<()> {
+    options.validate()?;
+    service::Entity::update(service::ActiveModel {
+        site_id: Set(id.to_owned()),
+        service_key: Set(MAIN_SERVICE.into()),
+        allow_lan: Set(options.allow_lan),
+        header_timeout_seconds: Set(options.header_timeout_seconds as i32),
+        max_connections: Set(options.max_connections as i32),
+        max_connections_per_peer: Set(options.max_connections_per_peer as i32),
+        ..Default::default()
+    })
+    .exec(db)
+    .await?;
     Ok(())
 }
 

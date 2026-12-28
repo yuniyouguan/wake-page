@@ -19,7 +19,7 @@ pub struct Model {
     pub views: i64,
 }
 
-/// 关联约束由迁移维护，详情按需查询。
+/// 关联约束由首版数据库结构维护，详情按需查询。
 #[derive(Clone, Copy, Debug, EnumIter, DeriveRelation)]
 pub enum Relation {}
 

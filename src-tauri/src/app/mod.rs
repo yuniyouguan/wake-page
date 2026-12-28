@@ -31,7 +31,7 @@ use std::{
 use tokio::{sync::mpsc, task::JoinSet};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
-/// 即使网站库迁移失败，桌面诊断、静态检测和 Skill 仍可独立使用。
+/// 即使网站库初始化失败，桌面诊断、静态检测和 Skill 仍可独立使用。
 #[derive(Clone)]
 pub struct Backend(pub Result<Arc<Library>>);
 
@@ -61,7 +61,7 @@ pub struct Snapshot {
 
 /// 同一应用进程拥有一个数据库连接池和一套服务注册表。
 pub struct Library {
-    /// 数据库初始化时完成迁移。
+    /// 数据库初始化时完成 schema 创建。
     pub(crate) db: DatabaseConnection,
     /// 变更广播和降级通知。
     pub(crate) changes: Signals,

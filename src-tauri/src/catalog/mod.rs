@@ -5,9 +5,13 @@ mod model;
 mod query;
 mod repository;
 
-pub use model::{Category, CategoryDraft, Import, ImportResult, Site, Update};
+pub use model::{
+    Category, CategoryDraft, DEFAULT_HEADER_TIMEOUT_SECONDS, DEFAULT_MAX_CONNECTIONS,
+    DEFAULT_MAX_CONNECTIONS_PER_PEER, Import, ImportResult, ServiceOptions, ServiceOptionsPatch,
+    Site, Update,
+};
 pub use query::{get, ids, list};
-pub use repository::{favorites, import, mark_opened, remove, update};
+pub use repository::{favorites, import, mark_opened, remove, update, update_service_options};
 
 /// 当前网站唯一对外提供访问的主服务标识。
 pub const MAIN_SERVICE: &str = "main";

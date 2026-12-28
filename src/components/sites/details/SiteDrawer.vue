@@ -111,7 +111,13 @@ function restoreFocus(event: Event) {
 .drawer-tabs, .drawer-scroll { flex: 1; min-height: 0; }
 .drawer-tabs { display: flex; flex-direction: column; }
 .drawer-tabs > .compact-tabs { margin: 0 var(--drawer-gap); flex-shrink: 0; }
-.drawer-tabs > .compact-tabs button { flex: 1; min-height: 30px; padding-inline: 4px; font-size: .9rem; }
+.drawer-tabs > .compact-tabs button {
+  flex: 1;
+  min-height: 30px;
+  padding: 2px 4px 1px;
+  font-size: .9rem;
+  line-height: normal;
+}
 .drawer-scroll [data-slot="scroll-area-viewport"] { overscroll-behavior: contain; }
 .drawer-scroll [data-slot="scroll-area-viewport"] > div { width: 100%; table-layout: fixed; }
 .drawer-body { padding: 16px var(--drawer-gap) 24px; }
