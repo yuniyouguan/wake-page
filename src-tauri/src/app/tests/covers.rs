@@ -46,6 +46,11 @@ async fn stale_capture_cannot_replace_the_current_cover() {
         assert_eq!(app.read_cover(&site.id).await.unwrap(), vec![2]);
 
         app.queue_cover(&site.id).unwrap();
+        let refresh = wait_for("再次刷新封面", renders.recv()).await.unwrap();
+        complete(refresh, Some(vec![3])).await;
+        assert_eq!(app.read_cover(&site.id).await.unwrap(), vec![3]);
+
+        app.queue_cover(&site.id).unwrap();
         app.queue_cover(&site.id).unwrap();
         let retry = wait_for("手动刷新", renders.recv()).await.unwrap();
         complete(retry, None).await;
@@ -54,9 +59,9 @@ async fn stale_capture_cannot_replace_the_current_cover() {
             CaptureState::Failed
         );
         assert!(renders.try_recv().is_err());
-        assert_eq!(app.read_cover(&site.id).await.unwrap(), vec![2]);
+        assert_eq!(app.read_cover(&site.id).await.unwrap(), vec![3]);
         let log = history::recent(&app.db, &site.id, 20).await.unwrap();
-        assert_eq!(log.iter().filter(|e| e.code == "COVER_READY").count(), 1);
+        assert_eq!(log.iter().filter(|e| e.code == "COVER_READY").count(), 2);
         assert_eq!(log.last().unwrap().code, "COVER_FAILED");
         app.remove(&site.id).await.unwrap();
         assert!(app.covers.versions().await.is_empty());

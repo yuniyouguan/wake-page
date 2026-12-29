@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** @file 配置草稿不受日志、运行状态和封面刷新影响。网络配置变更由应用层协调短暂停止与恢复。 */
-import { computed, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   AlertDialogContent, AlertDialogDescription, AlertDialogOverlay, AlertDialogPortal,
@@ -13,7 +13,7 @@ import PathPicker from "@/components/sites/shared/PathPicker.vue";
 import { useProjectInspection } from "@/features/sites/composables/useProjectInspection";
 import { sitePath } from "@/features/sites/format";
 import { useSitesStore } from "@/features/sites/store";
-import type { Site, SiteServiceOptions } from "@/features/sites/types";
+import type { Site, SiteServiceOptions, SiteSettingsDraft } from "@/features/sites/types";
 import { explain } from "@/lib/issues";
 import { useSitePanelsStore } from "@/stores/sitePanels";
 
@@ -31,16 +31,14 @@ const name = ref(props.site.name);
 const category = ref(props.site.category);
 /** 服务固定端口。 */
 const port = ref(props.site.service.port);
-/** 关闭时只绑定回环地址，开启后绑定 0.0.0.0。 */
-const allowLan = ref(props.site.service.allowLan);
-/** 已写入原生端的监听范围，用于区分停止状态下的表单草稿。 */
-const persistedAllowLan = ref(props.site.service.allowLan);
-const headerTimeoutSeconds = ref(props.site.service.headerTimeoutSeconds);
-const persistedHeaderTimeoutSeconds = ref(props.site.service.headerTimeoutSeconds);
-const maxConnections = ref(props.site.service.maxConnections);
-const persistedMaxConnections = ref(props.site.service.maxConnections);
-const maxConnectionsPerPeer = ref(props.site.service.maxConnectionsPerPeer);
-const persistedMaxConnectionsPerPeer = ref(props.site.service.maxConnectionsPerPeer);
+/** 网络配置草稿与已写入原生端的基线分开保存。 */
+const networkDraft = reactive<SiteServiceOptions>({
+  allowLan: props.site.service.allowLan,
+  headerTimeoutSeconds: props.site.service.headerTimeoutSeconds,
+  maxConnections: props.site.service.maxConnections,
+  maxConnectionsPerPeer: props.site.service.maxConnectionsPerPeer,
+});
+const persistedNetwork = reactive<SiteServiceOptions>({ ...networkDraft });
 /** 本次重新选择的文件或文件夹。 */
 const path = ref(sitePath(props.site));
 /** 仅主动重新定位才改变访问范围。 */
@@ -61,43 +59,45 @@ const notice = ref("");
 /** 抽屉底部按钮和表单共用的禁用状态。 */
 const busy = computed(() => saving.value || checking.value);
 
-const networkOptions = computed<SiteServiceOptions>(() => ({
-  allowLan: allowLan.value,
-  headerTimeoutSeconds: headerTimeoutSeconds.value,
-  maxConnections: maxConnections.value,
-  maxConnectionsPerPeer: maxConnectionsPerPeer.value,
+const networkOptions = computed<SiteServiceOptions>(() => ({ ...networkDraft }));
+const networkPatch = computed<Partial<Pick<
+  SiteSettingsDraft,
+  "allowLan" | "headerTimeoutSeconds" | "maxConnections" | "maxConnectionsPerPeer"
+>>>(() => ({
+  allowLan: networkDraft.allowLan !== persistedNetwork.allowLan ? networkDraft.allowLan : undefined,
+  headerTimeoutSeconds: networkDraft.headerTimeoutSeconds !== persistedNetwork.headerTimeoutSeconds
+    ? networkDraft.headerTimeoutSeconds : undefined,
+  maxConnections: networkDraft.maxConnections !== persistedNetwork.maxConnections
+    ? networkDraft.maxConnections : undefined,
+  maxConnectionsPerPeer: networkDraft.maxConnectionsPerPeer !== persistedNetwork.maxConnectionsPerPeer
+    ? networkDraft.maxConnectionsPerPeer : undefined,
 }));
-const allowLanChanged = computed(() => allowLan.value !== persistedAllowLan.value);
-const headerTimeoutChanged = computed(() => headerTimeoutSeconds.value !== persistedHeaderTimeoutSeconds.value);
-const maxConnectionsChanged = computed(() => maxConnections.value !== persistedMaxConnections.value);
-const maxConnectionsPerPeerChanged = computed(() => maxConnectionsPerPeer.value !== persistedMaxConnectionsPerPeer.value);
-const networkChanged = computed(() =>
-  allowLanChanged.value
-  || headerTimeoutChanged.value
-  || maxConnectionsChanged.value
-  || maxConnectionsPerPeerChanged.value,
-);
+const networkChanged = computed(() => Object.values(networkPatch.value).some(value => value !== undefined));
 
-/** MCP 或其他窗口写入后更新基线，没有本地草稿时同步开关显示。 */
-watch(() => props.site.service.allowLan, value => {
-  const hasLocalDraft = allowLanChanged.value;
-  persistedAllowLan.value = value;
-  if (!hasLocalDraft) allowLan.value = value;
-});
-watch(() => props.site.service.headerTimeoutSeconds, value => {
-  const hasLocalDraft = headerTimeoutChanged.value;
-  persistedHeaderTimeoutSeconds.value = value;
-  if (!hasLocalDraft) headerTimeoutSeconds.value = value;
-});
-watch(() => props.site.service.maxConnections, value => {
-  const hasLocalDraft = maxConnectionsChanged.value;
-  persistedMaxConnections.value = value;
-  if (!hasLocalDraft) maxConnections.value = value;
-});
-watch(() => props.site.service.maxConnectionsPerPeer, value => {
-  const hasLocalDraft = maxConnectionsPerPeerChanged.value;
-  persistedMaxConnectionsPerPeer.value = value;
-  if (!hasLocalDraft) maxConnectionsPerPeer.value = value;
+/** 外部写入更新基线时，只覆盖没有本地草稿的字段。 */
+function syncNetworkField<K extends keyof SiteServiceOptions>(key: K, value: SiteServiceOptions[K]) {
+  const hasLocalDraft = networkDraft[key] !== persistedNetwork[key];
+  persistedNetwork[key] = value;
+  if (!hasLocalDraft) networkDraft[key] = value;
+}
+
+/** 提交成功后让草稿和基线同时指向原生端确认的配置。 */
+function acceptNetwork(options: SiteServiceOptions) {
+  Object.assign(networkDraft, options);
+  Object.assign(persistedNetwork, options);
+}
+
+/** MCP 或其他窗口写入后更新基线，没有本地草稿时同步界面值。 */
+watch(() => ({
+  allowLan: props.site.service.allowLan,
+  headerTimeoutSeconds: props.site.service.headerTimeoutSeconds,
+  maxConnections: props.site.service.maxConnections,
+  maxConnectionsPerPeer: props.site.service.maxConnectionsPerPeer,
+}), next => {
+  syncNetworkField("allowLan", next.allowLan);
+  syncNetworkField("headerTimeoutSeconds", next.headerTimeoutSeconds);
+  syncNetworkField("maxConnections", next.maxConnections);
+  syncNetworkField("maxConnectionsPerPeer", next.maxConnectionsPerPeer);
 });
 
 /** 停止状态沿用保存按钮，运行状态在确认后立即重启并提交。 */
@@ -117,14 +117,7 @@ async function confirmNetworkChange() {
     });
     const options = networkOptions.value;
     await sites.setAccess(props.site.id, options);
-    allowLan.value = options.allowLan;
-    persistedAllowLan.value = options.allowLan;
-    headerTimeoutSeconds.value = options.headerTimeoutSeconds;
-    persistedHeaderTimeoutSeconds.value = options.headerTimeoutSeconds;
-    maxConnections.value = options.maxConnections;
-    persistedMaxConnections.value = options.maxConnections;
-    maxConnectionsPerPeer.value = options.maxConnectionsPerPeer;
-    persistedMaxConnectionsPerPeer.value = options.maxConnectionsPerPeer;
+    acceptNetwork(options);
     networkDialogOpen.value = false;
     notice.value = t("detail.saved");
   } catch (cause) {
@@ -153,18 +146,9 @@ async function submit(action: "save" | "remove") {
       id: props.site.id, name: name.value, category: category.value,
       port: port.value !== props.site.service.port ? port.value : undefined,
       path: relocated.value ? path.value : undefined,
-      allowLan: allowLan.value !== persistedAllowLan.value ? allowLan.value : undefined,
-      headerTimeoutSeconds: headerTimeoutSeconds.value !== persistedHeaderTimeoutSeconds.value
-        ? headerTimeoutSeconds.value : undefined,
-      maxConnections: maxConnections.value !== persistedMaxConnections.value
-        ? maxConnections.value : undefined,
-      maxConnectionsPerPeer: maxConnectionsPerPeer.value !== persistedMaxConnectionsPerPeer.value
-        ? maxConnectionsPerPeer.value : undefined,
+      ...networkPatch.value,
     });
-    persistedAllowLan.value = allowLan.value;
-    persistedHeaderTimeoutSeconds.value = headerTimeoutSeconds.value;
-    persistedMaxConnections.value = maxConnections.value;
-    persistedMaxConnectionsPerPeer.value = maxConnectionsPerPeer.value;
+    Object.assign(persistedNetwork, networkDraft);
     error.value = "";
     notice.value = t("detail.saved");
   } catch (cause) {
@@ -211,23 +195,23 @@ defineExpose({ busy: computed(() => busy.value || confirming.value), notice });
           <small id="site-lan-access-hint">{{ t("detail.lanAccessHint") }}</small>
         </div>
         <Switch
-          :model-value="allowLan" aria-describedby="site-lan-access-hint" :disabled="busy"
-          @update:model-value="allowLan = $event"
+          :model-value="networkDraft.allowLan" aria-describedby="site-lan-access-hint" :disabled="busy"
+          @update:model-value="networkDraft.allowLan = $event"
         />
       </div>
       <label>
         {{ t("detail.headerTimeout") }}
-        <input v-model.number="headerTimeoutSeconds" :disabled="busy" type="number" min="1" max="300" required />
+        <input v-model.number="networkDraft.headerTimeoutSeconds" :disabled="busy" type="number" min="1" max="300" required />
         <small class="subtle">{{ t("detail.headerTimeoutHint") }}</small>
       </label>
       <label>
         {{ t("detail.maxConnections") }}
-        <input v-model.number="maxConnections" :disabled="busy" type="number" min="1" max="1024" required />
+        <input v-model.number="networkDraft.maxConnections" :disabled="busy" type="number" min="1" max="1024" required />
         <small class="subtle">{{ t("detail.maxConnectionsHint") }}</small>
       </label>
       <label>
         {{ t("detail.maxConnectionsPerPeer") }}
-        <input v-model.number="maxConnectionsPerPeer" :disabled="busy" type="number" min="1" max="64" required />
+        <input v-model.number="networkDraft.maxConnectionsPerPeer" :disabled="busy" type="number" min="1" max="64" required />
         <small class="subtle">{{ t("detail.maxConnectionsPerPeerHint") }}</small>
       </label>
     </fieldset>
