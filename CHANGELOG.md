@@ -1,5 +1,17 @@
 # WakePage · 唤页
 
+## 0.1.1
+
+### English
+
+- **Refine site settings.** Keep network configuration drafts separate from persisted values while editing.
+- **Improve cover updates.** Shorten the instance lock scope and refresh existing cover files safely.
+
+### 简体中文
+
+- **整理网站设置。** 编辑网络配置时分离草稿状态与已保存值。
+- **改进封面更新。** 缩短实例锁范围，并安全刷新已有封面文件。
+
 ## 0.1.0
 
 ### English
