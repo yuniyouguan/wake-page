@@ -70,6 +70,15 @@ impl Library {
                 continue;
             }
             let data = render(job.url).await;
+            let staged = match data {
+                Some(bytes) => self
+                    .covers
+                    .stage(bytes)
+                    .await
+                    .inspect_err(|e| log::warn!("封面临时文件写入失败 {:?}", e.kind()))
+                    .ok(),
+                None => None,
+            };
             let instance = slot.instance.lock().await;
             let Some(active) = instance
                 .as_ref()
@@ -77,12 +86,12 @@ impl Library {
             else {
                 continue;
             };
-            let saved = match data {
-                Some(bytes) => self
+            let saved = match staged {
+                Some(staged) => self
                     .covers
-                    .save(&job.site_id, bytes)
+                    .commit(&job.site_id, staged)
                     .await
-                    .inspect_err(|e| log::warn!("封面保存失败 {:?}", e.kind()))
+                    .inspect_err(|e| log::warn!("封面提交失败 {:?}", e.kind()))
                     .is_ok(),
                 None => false,
             };

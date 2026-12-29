@@ -9,6 +9,9 @@ use std::{
 
 pub struct Cache(pub PathBuf);
 
+/// 已写入同目录临时文件、等待按运行编号提交的封面。
+pub struct StagedCover(tempfile::TempPath);
+
 impl Cache {
     fn path(&self, id: &str) -> PathBuf {
         self.0.join(format!("{id}.webp"))
@@ -30,18 +33,23 @@ impl Cache {
         }
     }
 
-    /// 临时文件与缓存位于同一目录，写完后原子替换旧封面。
-    pub async fn save(&self, id: &str, data: Vec<u8>) -> io::Result<()> {
+    /// 先在实例锁外写入同目录临时文件，等待确认运行编号后再提交。
+    pub async fn stage(&self, data: Vec<u8>) -> io::Result<StagedCover> {
         let folder = self.0.clone();
-        let target = self.path(id);
         tokio::task::spawn_blocking(move || {
             std::fs::create_dir_all(&folder)?;
             let mut file = tempfile::NamedTempFile::new_in(folder)?;
             file.write_all(&data)?;
-            file.persist(target)?;
-            Ok(())
+            Ok(StagedCover(file.into_temp_path()))
         })
         .await?
+    }
+
+    /// 只在实例锁内做最终替换，避免旧运行的封面覆盖新运行。
+    pub async fn commit(&self, id: &str, staged: StagedCover) -> io::Result<()> {
+        let target = self.path(id);
+        tokio::task::spawn_blocking(move || staged.0.persist(target).map_err(|error| error.error))
+            .await?
     }
 
     /// 在一次阻塞任务中枚举已有缓存。Windows 目录项已包含时间，无需按网站逐个调度文件查询。
